@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101628">
+  <title>Sangam: six timeframes, one decision</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+</head>
+<body data-view="chart">
+  <header class="top">
+    <a class="brand" href="/" aria-label="Sangam, home"><img src="/icon.svg" alt="" width="28" height="28"><span>Sangam</span></a>
+    <form id="search" class="search" role="search">
+      <i data-lucide="search"></i>
+      <input id="symbol" autocomplete="off" spellcheck="false" aria-label="Search stock or index" placeholder="Search">
+      <div class="suggest" id="suggest" hidden></div>
+    </form>
+    <div class="seg" id="markets" role="group" aria-label="Market">
+      <button data-market="IN">India</button><button data-market="US">US</button><button data-market="GL" title="Crypto, gold, silver and oil">Crypto+Gold</button>
+    </div>
+    <nav class="nav" aria-label="Pages"><button type="button" data-page="chart" aria-current="page">Chart</button><button type="button" data-page="markets">Markets</button><button type="button" data-page="guide">How to use</button></nav>
+    <div class="spacer"></div>
+    <button class="icon" id="help" title="How to use" aria-label="Help: how to use"><i data-lucide="circle-question-mark"></i></button>
+    <details class="menu">
+      <summary class="icon" title="Settings" aria-label="Settings"><i data-lucide="settings"></i></summary>
+      <div class="pop">
+        <label class="field">Price data
+          <select id="source">
+            <option value="yahoo">Yahoo (delayed)</option>
+            <option value="upstox">Upstox (NSE, your account)</option>
+            <option value="fyers">Fyers (NSE, your account)</option>
+            <option value="alpaca">Alpaca (US)</option>
+          </select>
+        </label>
+        <label class="field">Exit plan
+          <select id="exit"></select>
+          <small class="muted">Close half early: more winners, smaller wins. Hold for 1:3: fewer winners, bigger wins.</small>
+        </label>
+        <label class="field">Theme<select id="theme"></select></label>
+        <label class="field">Text size<select id="text"></select></label>
+        <label class="field">Colours for up and down
+          <select id="colours"></select>
+          <small class="muted">Blue and orange are easier to tell apart if red and green look alike to you.</small>
+        </label>
+        <button id="refresh" type="button"><i data-lucide="refresh-cw"></i>Refresh now</button>
+        <button id="install" type="button">Install app</button>
+      </div>
+    </details>
+  </header>
+
+  <main>
+    <h1 class="sr-only">Sangam chart</h1>
+    <aside class="list" aria-label="Watchlist"><h2 class="sr-only">Stock list</h2><div class="panel" id="watch" tabindex="0"></div></aside>
+
+    <section class="stage" aria-label="Chart" tabindex="0">
+      <div class="headline">
+        <div class="quote" id="quote" aria-live="polite"></div>
+      </div>
+      <div class="callbar" id="call">
+        <div class="call-body" id="call-body" aria-live="polite"></div>
+        <label class="call-rule">Rule <select id="call-rule"></select></label>
+        <small class="muted" id="call-note"></small>
+      </div>
+      <div class="tradebar" id="tradebar" role="status" hidden></div>
+      <div class="toolbar">
+        <div class="seg" id="tfs" role="group" aria-label="Timeframe"></div>
+        <div class="spacer"></div>
+        <button type="button" id="replay" title="Replay past candles one by one"><i data-lucide="rewind"></i>Replay</button>
+        <button type="button" id="full" class="icon" title="Full screen" aria-label="Full screen"><i data-lucide="maximize"></i></button>
+        <button type="button" id="tvmode" aria-pressed="false" title="TradingView's own chart, with its drawing tools and indicators">TradingView</button>
+        <button type="button" id="compare" aria-pressed="false"><i data-lucide="layout-grid"></i>All six</button>
+        <details class="menu">
+          <summary><i data-lucide="sliders-horizontal"></i>Indicators</summary>
+          <div class="pop">
+            <label class="field">Chart style
+              <select id="style"><option value="candles">Candles</option><option value="heikin">Heikin Ashi</option><option value="bars">Bars</option><option value="line">Line</option><option value="area">Area</option><option value="hollow">Hollow candles</option><option value="baseline">Baseline</option><option value="renko">Renko</option></select>
+            </label>
+            <div class="pop-list" id="toggles"></div>
+            <label class="field">Compare with<input id="versus" placeholder="e.g. TCS or BTC" autocomplete="off"></label>
+          </div>
+        </details>
+      </div>
+      <p class="notice" id="notice" role="status" hidden></p>
+      <div class="chartrow">
+        <div class="tools" id="tools" role="toolbar" aria-label="Chart tools">
+          <button type="button" data-tool="" title="Move and zoom" aria-label="Move and zoom"><i data-lucide="crosshair"></i></button>
+          <details class="menu fly"><summary title="Lines" aria-label="Lines"><i data-lucide="trending-up"></i></summary><div class="pop"><button type="button" data-tool="trend"><i data-lucide="trending-up"></i>Trend line</button><button type="button" data-tool="ray"><i data-lucide="arrow-up-right"></i>Ray</button><button type="button" data-tool="level"><i data-lucide="minus"></i>Horizontal line</button><button type="button" data-tool="vline"><i data-lucide="separator-vertical"></i>Vertical line</button></div></details>
+          <details class="menu fly"><summary title="Box and text" aria-label="Box and text"><i data-lucide="square-dashed"></i></summary><div class="pop"><button type="button" data-tool="rect"><i data-lucide="square-dashed"></i>Box</button><button type="button" data-tool="text"><i data-lucide="type"></i>Text note</button></div></details>
+          <button type="button" data-tool="fib" title="Fibonacci: click the start and end of a move" aria-label="Fibonacci: click the start and end of a move"><i data-lucide="align-justify"></i></button>
+          <button type="button" data-tool="position" title="Long or short position: click entry, then stop" aria-label="Long or short position: click entry, then stop"><i data-lucide="pencil-ruler"></i></button>
+          <button type="button" data-tool="measure" title="Measure: click two points" aria-label="Measure: click two points"><i data-lucide="ruler"></i></button>
+          <button type="button" data-tool="alert" title="Price alert: click a price" aria-label="Price alert: click a price"><i data-lucide="bell"></i></button>
+          <hr>
+          <button type="button" id="magnet" title="Magnet: snap to candle prices" aria-label="Magnet: snap to candle prices"><i data-lucide="magnet"></i></button>
+          <button type="button" id="hide" title="Hide or show drawings" aria-label="Hide or show drawings"><i data-lucide="eye"></i></button>
+          <button type="button" id="undo" title="Undo drawing" aria-label="Undo drawing"><i data-lucide="undo-2"></i></button>
+          <button type="button" id="redo" title="Redo drawing" aria-label="Redo drawing"><i data-lucide="redo-2"></i></button>
+          <button type="button" id="undraw" title="Remove all drawings" aria-label="Remove all drawings"><i data-lucide="trash-2"></i></button>
+          <hr>
+          <button type="button" id="ask" title="Ask AI about this chart" aria-label="Ask AI about this chart"><i data-lucide="sparkles"></i></button>
+          <button type="button" id="shot" title="Save chart picture" aria-label="Save chart picture"><i data-lucide="camera"></i></button>
+        </div>
+        <div class="charts" id="charts"></div>
+        <div class="tv" id="tv" hidden></div>
+      </div>
+      <div class="bottombar">
+        <div class="seg" id="ranges" role="group" aria-label="Date range"></div>
+        <div class="seg" id="player" hidden>
+          <button type="button" id="play"><i data-lucide="play"></i>Play or pause</button>
+          <button type="button" id="step"><i data-lucide="skip-forward"></i>Next candle</button>
+          <button type="button" id="stop-replay"><i data-lucide="x"></i>Exit replay</button>
+        </div>
+      </div>
+    </section>
+
+    <aside class="side" aria-label="Signal and tools">
+      <h2 class="sr-only">Signal and tools</h2>
+      <div class="tabs" role="tablist" aria-label="Signal and tools">
+        <button role="tab" id="tab-plan" aria-controls="plan" data-view="plan">Signal</button>
+        <button role="tab" id="tab-smc" aria-controls="smc" data-view="smc">SMC</button>
+        <button role="tab" id="tab-planner" aria-controls="planner" data-view="planner">Planner</button>
+        <button role="tab" id="tab-coach" aria-controls="coach" data-view="coach">AI help</button>
+        <button role="tab" id="tab-test" aria-controls="test" data-view="test">Past test</button>
+        <button role="tab" id="tab-journal" aria-controls="journal" data-view="journal">Practice</button>
+      </div>
+      <div class="panel" id="plan" role="tabpanel" aria-labelledby="tab-plan" tabindex="0"></div>
+      <div class="panel" id="smc" role="tabpanel" aria-labelledby="tab-smc" tabindex="0"></div>
+      <div class="panel" id="planner" role="tabpanel" aria-labelledby="tab-planner" tabindex="0"></div>
+      <div class="panel" id="coach" role="tabpanel" aria-labelledby="tab-coach" tabindex="0"></div>
+      <div class="panel" id="test" role="tabpanel" aria-labelledby="tab-test" tabindex="0"></div>
+      <div class="panel" id="journal" role="tabpanel" aria-labelledby="tab-journal" tabindex="0"></div>
+    </aside>
+  </main>
+
+  <div class="page explore" id="explore" role="main" tabindex="0" hidden></div>
+
+  <div class="page guide" id="guide" role="main" tabindex="0" hidden>
+    <div class="lead">
+      <h1>How to use</h1>
+      <p>This is a learning tool. It places no orders, and its signals are often wrong. Follow the six steps below in this order every day.</p>
+      <nav class="subnav" aria-label="Guide sections"><button type="button" data-scroll="g-start">Daily routine</button><button type="button" data-scroll="g-chart">Chart</button><button type="button" data-scroll="g-tabs">Tabs</button><button type="button" data-scroll="g-phone">Phone</button><button type="button" data-scroll="g-words">Words</button><button type="button" data-scroll="g-safety">What not to do</button></nav>
+    </div>
+
+    <section id="g-start"><h2>Daily routine</h2>
+      <ol class="flow">
+        <li class="reveal"><span class="num" aria-hidden="true">1</span><div><h3>Pick a market and a name</h3><p>Choose India, US or Crypto+Gold at the top, then type a name in search, such as <b>Reliance</b> or <b>gold</b>.</p><button type="button" data-go="chart">Open the chart</button></div></li>
+        <li class="reveal"><span class="num" aria-hidden="true">2</span><div><h3>Look at the higher timeframes</h3><p>Open 4h, then 1h. ▲ means up, ▼ means down and • means unclear. Trade only when <b>both point the same way</b>. If they disagree, or the app says <b>Sideways</b>, take no trade on this symbol.</p></div></li>
+        <li class="reveal"><span class="num" aria-hidden="true">3</span><div><h3>Wait for the entry on 15m</h3><p>Switch to 15m and read the strip above the chart. <b>Wait</b> means do nothing; that is the right answer most of the time. On <b>Buy</b> or <b>Sell</b>, use the entry, stop loss and targets shown there and drawn on the chart.</p><button type="button" data-go="plan">Open Signal</button></div></li>
+        <li class="reveal"><span class="num" aria-hidden="true">4</span><div><h3>Check the past record</h3><p>See how the same rule did on this symbol before. If it lost money, do not trust that signal.</p><button type="button" data-go="test">Open Past test</button></div></li>
+        <li class="reveal"><span class="num" aria-hidden="true">5</span><div><h3>Manage the trade</h3><p>Set the stop loss first. Then follow the <b>exit plan</b> chosen in Settings. <b>Close half early</b>: at target 1 close half, move the stop to your entry price, and let the rest run to 1:3. <b>Hold for 1:3</b>: keep everything and leave the stop alone until the target. Close anything left before the market shuts. To plan your own trade, use the Planner.</p><button type="button" data-go="planner">Open Planner</button></div></li>
+        <li class="reveal"><span class="num" aria-hidden="true">6</span><div><h3>Practise without money</h3><p>A paper trade uses real prices and no money. Judge your results after 30 trades.</p><button type="button" data-go="journal">Open Practice</button></div></li>
+      </ol>
+    </section>
+
+    <section class="reveal" id="g-chart"><h2>Parts of the chart</h2>
+      <div class="cards">
+        <article class="reveal"><h3>Ways to look</h3><p><b>All six</b> shows six charts together. The <b>Indicators</b> menu has EMA, RSI, MACD, chart styles and comparison with another symbol. Time ranges from 1D to All are below.</p></article>
+        <article class="reveal"><h3>Entries and exits</h3><p>An <b>arrow</b> is where a past trade began, a <b>dot</b> is where half was closed, and a <b>square</b> is where it ended, with the result in R. These are the same trades as in Past test. Press <b>Show on chart</b> above the chart, or any trade in Past test, to see its stop (red box) and target (green box). Open <b>Why it bought</b> or <b>Why it sold</b> to read the reasons.</p></article>
+        <article class="reveal"><h3>SMC drawings</h3><p>Green boxes are buy zones and red boxes are sell zones: solid edges for order blocks, dashed for gaps. Faint boxes are finished. Lines mark <b>BOS</b>, <b>CHoCH</b> and <b>Sweep</b>. Turn these or the past trades off in the <b>Indicators</b> menu. Renko charts do not show them.</p></article>
+        <article class="reveal"><h3>Reversals</h3><p>A line marked <b>Reversal up</b> or <b>Reversal down</b> starts at the tip of a stretched move and ends at the candle that broke the other way. It appears only after that break, so it is never at the very bottom or top in time. Turn it off in the <b>Indicators</b> menu.</p></article>
+        <article class="reveal"><h3>Drawing tools</h3><p>Lines, box, text, Fibonacci, long/short position, measure, magnet, undo and redo. For two-click tools, click the start and then the end.</p></article>
+        <article class="reveal"><h3>Price alert</h3><p>Pick the bell tool and click a price on the chart. An alert can only ring while the app is open.</p></article>
+        <article class="reveal"><h3>Replay</h3><p>Old candles play one by one, so you can practise without seeing what came next. Zones and trades appear only as they would have at that moment.</p></article>
+      </div>
+    </section>
+
+    <section class="reveal" id="g-tabs"><h2>The tabs and Markets</h2>
+      <div class="cards">
+        <article class="reveal"><h3>Signal</h3><p>Buy, Sell or Wait, with the five checks behind it: 4h direction, 1h agrees, not sideways, 15m entry, and a stop wide enough for fees. <b>Ask AI to make a plan</b> gives an AI opinion. AI can be wrong too.</p></article>
+        <article class="reveal"><h3>SMC</h3><p>Choose the entry rule: order block, fair value gap, liquidity sweep, all three, or <b>Trend reversal</b>, which trades against the earlier move and lost money on new stocks in testing. The choice applies to the strip, Signal, the stock list and Past test. The <b>SMC map</b> lists structure, open zones and nearby stops on 4h, 1h and 15m. The back-test compares the rules and shows what happens without the checks.</p></article>
+        <article class="reveal"><h3>Planner</h3><p>Your own plan, the quantity calculation and today's what-if levels (these are not back-tested).</p></article>
+        <article class="reveal"><h3>AI help</h3><p>Ask about the chart or a picture. Without a key, copy the prompt at the bottom and paste it into ChatGPT.</p></article>
+        <article class="reveal"><h3>Past test</h3><p>How the Signal did on this symbol or your whole list. Every trade is listed with its entry, stop, target and exit; press one to see it on the chart, and open <b>Why</b> under it to read the reasons. Use the dropdowns to filter and sort, and tick several trades to see their combined result, step through them or save them. It also says why other entries were skipped. <b>Average per trade</b> matters more than <b>Winners</b>.</p></article>
+        <article class="reveal"><h3>Practice</h3><p>Paper trades, their results, and <b>Back up or restore</b>. This is how you move your journal to your phone.</p></article>
+        <article class="reveal"><h3>Stock list</h3><p><b>Select several</b> adds or removes many stocks at once. Pick a ready-made list, such as NIFTY 50, from the dropdown at the top.</p></article>
+        <article class="reveal"><h3>Settings</h3><p>The gear at the top right: price source, exit plan, theme (light, dark or high contrast), text size, and blue and orange in place of green and red.</p></article>
+        <article class="reveal"><h3>Markets</h3><p>Indices, gainers, losers, crypto, gold, heatmap, screener, calendar and news.</p></article>
+      </div>
+    </section>
+
+    <section class="reveal" id="g-phone"><h2>On your phone</h2>
+      <div class="cards">
+        <article class="reveal"><h3>Bottom buttons</h3><p>Stocks, Chart, Signal, Planner, AI help, Practice and Markets. SMC and Past test are tabs on the Signal screen.</p></article>
+        <article class="reveal"><h3>App icon</h3><p>Use <b>Install app</b> in Settings, or "Add to Home screen" in the browser menu. This needs HTTPS.</p></article>
+        <article class="reveal"><h3>Where prices come from</h3><p>The source and time are written under the price. Yahoo prices may be late. Compare with your broker app before any order.</p></article>
+      </div>
+    </section>
+
+    <section class="reveal" id="g-words"><h2>What the words mean</h2>
+      <dl>
+        <dt>Candle</dt><dd>The price over one slice of time: first (open), highest (high), lowest (low) and last (close). Green means the price rose, red means it fell.</dd>
+        <dt>Timeframe (4h, 15m...)</dt><dd>How long one candle lasts. Long timeframes show the main direction, short ones the timing.</dd>
+        <dt>Buy setup / Sell setup</dt><dd>Buy: aiming to gain if the price rises. Sell: selling first, to buy back cheaper if it falls. Both can lose money.</dd>
+        <dt>Entry</dt><dd>The price near which a trade starts.</dd>
+        <dt>Stop loss</dt><dd>The price where you accept you were wrong and get out. Never move it further away.</dd>
+        <dt>Target 1 and final target</dt><dd>With the exit plan "Close half early", you close half at target 1 and move the stop to your entry price, then close the rest at the final target. With "Hold for 1:3" there is only the final target.</dd>
+        <dt>R</dt><dd>The amount you risk on one trade. A 3R target gains three times the risk. -1R means the full stop was hit.</dd>
+        <dt>Risk per trade</dt><dd>How much of your capital you lose if the stop is hit. Start with 1% or less.</dd>
+        <dt>Score</dt><dd>From -100 to +100. Plus points up, minus points down. 4h and 1h must both reach 40 in the same direction.</dd>
+        <dt>Sideways market</dt><dd>Price moves back and forth without getting anywhere. The app gives no entry then, because most false signals come from such times.</dd>
+        <dt>1:3 (risk to reward)</dt><dd>The final target is three times as far from the entry as the stop loss. Holding everything makes 3 times the risk if it gets there. Closing half early makes 1.75 times.</dd>
+        <dt>Break of structure (BOS)</dt><dd>A candle closes beyond the last swing high or low. It shows which way the larger move is going.</dd>
+        <dt>Change of character (CHoCH)</dt><dd>The same kind of break, but against the earlier direction. The direction may be turning.</dd>
+        <dt>Trend reversal</dt><dd>A stretched move makes a new extreme, comes back, and then breaks the other way. Most moves that look finished go on, so this is risky.</dd>
+        <dt>Order block</dt><dd>The last opposite candle before a break of structure. Price often returns to it.</dd>
+        <dt>Fair value gap</dt><dd>A gap left between the first and third candle of a fast move.</dd>
+        <dt>Liquidity sweep</dt><dd>Price pokes past a swing point, where many stops sit, and closes back inside.</dd>
+        <dt>Support / Resistance</dt><dd>A recent low or high level where the price stopped.</dd>
+        <dt>EMA 20, 50, 200</dt><dd>Lines of average past price. Price or the shorter line above usually means an uptrend.</dd>
+        <dt>Supertrend, MACD</dt><dd>Indicators of trend and its strength.</dd>
+        <dt>RSI</dt><dd>From 0 to 100. Here, above 55 means buyers are stronger and below 45 means sellers are.</dd>
+        <dt>Backtest</dt><dd>Running the same rule on old data. A good result is no promise for the future.</dd>
+      </dl>
+    </section>
+
+    <section class="reveal" id="g-safety"><h2>What not to do</h2>
+      <ul>
+        <li>Do not use real money before at least 30 paper trades.</li>
+        <li>Do not enter when the app says Sideways, or against the 4h and 1h direction. The Trend reversal rule ignores both, so use it only to practise.</li>
+        <li>Do not increase quantity to win back a loss.</li>
+        <li>If you are down 2R in a day, stop for that day.</li>
+        <li>Do not trade with borrowed money or money you need.</li>
+      </ul>
+      <button type="button" class="primary" data-go="chart">Got it, open the chart</button>
+    </section>
+  </div>
+
+  <nav class="dock" aria-label="Sections">
+    <button data-view="watch"><i data-lucide="list"></i>Stocks</button>
+    <button data-view="chart"><i data-lucide="chart-candlestick"></i>Chart</button>
+    <button data-view="plan"><i data-lucide="target"></i>Signal</button>
+    <button data-view="planner"><i data-lucide="pencil-ruler"></i>Planner</button>
+    <button data-view="coach"><i data-lucide="sparkles"></i>AI help</button>
+    <button data-view="journal"><i data-lucide="notebook-pen"></i>Practice</button>
+    <button data-view="markets"><i data-lucide="globe"></i>Markets</button>
+  </nav>
+
+  <footer>Study tool for personal use. Not investment advice. Prices may be delayed or wrong. Charts: <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer">TradingView Lightweight Charts™</a></footer>
+  <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

@@ -1,0 +1,32 @@
+{
+  "name": "sangam",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Multi-timeframe chart study app for Indian and US stocks, coins and gold. Places no orders.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "vite build && node --env-file-if-exists=.env server/index.ts",
+    "lan": "vite build && node --env-file-if-exists=.env server/index.ts --lan",
+    "dev": "vite build --watch",
+    "serve": "node --env-file-if-exists=.env server/index.ts",
+    "fyers-login": "node --env-file-if-exists=.env server/fyers-login.ts",
+    "check-tokens": "node --env-file-if-exists=.env server/check-tokens.ts",
+    "test": "node --test \"test/*.test.ts\"",
+    "typecheck": "tsc --noEmit",
+    "e2e": "vite build && node test/e2e/smoke.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "@fontsource/ibm-plex-sans": "^6.0.1",
+    "lightweight-charts": "^5.4.0",
+    "lucide": "^1.97.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

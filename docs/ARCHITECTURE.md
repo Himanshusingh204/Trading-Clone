@@ -1,0 +1,153 @@
+# Architecture and system design
+
+## Big picture
+
+```mermaid
+flowchart LR
+  subgraph Device["Browser: desktop or phone"]
+    UI[Web UI: charts, plan, backtest, coach]
+    ENG[shared engine: indicators, strategy, backtest]
+    LS[(localStorage)]
+  end
+  subgraph PC["Your PC"]
+    SRV[Node server: static files + API]
+    CACHE[(30 s memory cache)]
+  end
+  Y[Yahoo chart API]
+  A[Alpaca data API]
+  BR[Upstox or Fyers, your account]
+  B[Binance public data]
+  TV[TradingView widgets]
+  C[AI: Gemini, Ollama, Anthropic API or claude command]
+  UI --> ENG
+  UI <--> LS
+  UI -- /api/candles, /api/coach --> SRV
+  SRV --> CACHE
+  SRV --> Y
+  SRV --> A
+  SRV --> C
+  SRV --> BR
+  SRV --> B
+  UI -- live coin ticks, WebSocket --> B
+  UI -- framed widgets --> TV
+```
+
+**Why a server at all?** Browsers block direct calls to market data (CORS), and API keys must
+never reach the browser. **Why is the engine in `shared/`?** One implementation runs in the UI and in tests, so what you see is what was tested.
+
+## Folders
+
+| Path | Responsibility |
+|---|---|
+| `shared/` | Pure logic, no browser or server APIs: types, market hours, resampling, indicators, `bias.ts` (4h and 1h direction), `smc.ts` and `reversal.ts` (15m entries), `explain.ts` (reasons for a trade in words), `signal.ts` (the one engine every page uses), backtest, freshness, paper journal, AI contract, demo data |
+| `server/` | `app.ts` (routing, security, gzip), `providers.ts` (data and cache), `brokers.ts`, `binance.ts`, `ai.ts`, `claude-cli.ts`, `index.ts` (start-up, HTTPS) |
+| `web/` | `main.ts` (start-up, pages, loading), `state.ts` (saved choices and what is on screen), `chartview.ts` (layout, ranges, replay), `drawing.ts` (drawing tools), `marks.ts` (SMC zones and trade boxes), `trades.ts` (trade list and the bar for one trade), `pasttest.ts`, `rules.ts` (entry-rule dropdown), `display.ts` (theme, text size, colours), `chart.ts`, `panels.ts`, `planner.ts`, `explore.ts` (Markets page), `journal.ts`, `coach.ts`, `toast.ts`, `alerts.ts`, `quote.ts`, `search.ts`, `stream.ts`, `tradingview.ts`, `styles.css`, `public/sw.js` |
+| `test/` | Node's built-in test runner |
+
+## Data flow: loading a symbol
+
+```mermaid
+sequenceDiagram
+  participant U as You
+  participant W as Web UI
+  participant S as Server
+  participant P as Data provider
+  U->>W: type RELIANCE
+  W->>S: GET /api/candles?symbol=RELIANCE.NS
+  S->>S: validate symbol, check cache
+  S->>P: 5m (60 days) and 60m (1 year)
+  P-->>S: raw bars
+  S->>S: drop empty and out-of-session bars, align to grid
+  S-->>W: { five, hour }
+  W->>W: build 4h 1h 30m 15m 10m 5m
+  W->>W: score closed candles, decide, plan
+  W-->>U: chart, verdict, levels
+  Note over W,S: repeats every 60 s while the tab is visible
+```
+
+## Data flow: AI review
+
+```mermaid
+sequenceDiagram
+  participant W as Web UI
+  participant S as Server
+  participant C as Claude
+  W->>W: shrink screenshot to 2000 px
+  W->>S: POST /api/coach (image, note, computed numbers, language)
+  S->>S: size, type and one-at-a-time checks
+  S->>C: image + fixed instructions + JSON schema
+  C-->>S: structured answer (verdict, levels, do, do not)
+  S-->>W: JSON, rendered as plain text
+```
+
+The prompt borrows TradingAgents' roles (bull, bear, risk manager) but in **one call** instead of a
+team of agents: much cheaper and fast enough for one person.
+
+## API
+
+| Method | Path | Returns |
+|---|---|---|
+| GET | `/api/config` | `{ provider, ai, aiReady, alpaca, brokers }` |
+| GET | `/api/quotes?symbols=` | last price and day change, up to 60 symbols |
+| GET | `/api/candles?symbol=&source=yahoo\|alpaca\|upstox\|fyers\|demo` | `SymbolData` |
+| GET | `/api/search?q=` | matching NSE, BSE, US, coin and futures symbols |
+| POST | `/api/coach` | `CoachReport` |
+
+Errors are `{ "error": "readable message" }` with a matching status code.
+
+## Networking
+
+| Mode | Listens on | Who can reach it | Auth |
+|---|---|---|---|
+| `npm start` | `127.0.0.1:4173` | this PC only | none needed |
+| `npm run lan` | `0.0.0.0:4173` | devices on your network | access key (header) |
+| On a host (`render.yaml`, or `HOST` and `ALLOWED_HOST`) | `0.0.0.0:$PORT` | anyone can load the page; data needs the key | access key, required at start |
+
+Outbound: `query1.finance.yahoo.com`, `data.alpaca.markets`, `data-api.binance.vision`, `api.upstox.com`, `api-t1.fyers.in`; from the browser `data-stream.binance.vision` and `tradingview-widget.com`; and whichever AI is set up: `generativelanguage.googleapis.com`, `api.anthropic.com`, or Ollama on `localhost:11434`.
+Windows may ask to allow Node on private networks the first time you use `lan`; allow **private** only.
+To use it away from home, a private mesh VPN is safer than opening a router port; set `ALLOWED_HOST` to its name, which also turns the access key on. HTTPS: see README.
+
+## Data model
+
+There is no database. The server keeps candles in memory for 30 seconds; the browser keeps
+preferences in `localStorage`. Logical entities:
+
+```mermaid
+erDiagram
+  WATCHLIST ||--o{ SYMBOL : lists
+  SYMBOL ||--|| FEED : has
+  FEED ||--o{ CANDLE : contains
+  SYMBOL ||--o| ANALYSIS : "scored into"
+  ANALYSIS ||--|{ TIMEFRAME_READING : "six of"
+  ANALYSIS ||--o| PLAN : proposes
+  SYMBOL ||--o| BACKTEST_REPORT : "replayed into"
+  BACKTEST_REPORT ||--o{ TRADE : records
+  COACH_REQUEST ||--|| COACH_REPORT : answers
+  CANDLE { int time float open float high float low float close float volume }
+  SYMBOL ||--o{ PAPER_TRADE : practised
+  PAPER_TRADE { string side int openedAt float stopDist float rr int qty }
+  PLAN { string side float entry float stop float target1 float target2 }
+  TRADE { string side float entry float exit float pct string reason }
+```
+
+## System design notes
+
+- **Scale:** one user. No queue, no database, no horizontal scaling.
+- **Rate limits:** 30 s cache per symbol. Yahoo: two calls a symbol. Binance: about 15. Brokers: finished date ranges are cached an hour and calls are spaced out.
+- **Transfer:** replies are gzipped; hashed assets are cached for a year.
+- **Coins:** Binance first, Yahoo if that fails. The newest candle moves over a WebSocket; the verdict updates on the 60 s refresh.
+- **Failure:** provider errors become a message on screen; the old symbol's levels are cleared when you switch.
+- **Times:** UTC internally; charts show exchange local time, including US daylight saving.
+- **Known limits:** Yahoo can be delayed about 15 minutes, so the newest "closed" candle may be incomplete;
+  Alpaca's free feed is IEX only, so volume is partial; exchange holidays and half-days are not modelled.
+
+## Tools
+
+| Tool | Used for |
+|---|---|
+| Node.js, TypeScript | server, shared logic, tests |
+| Vite | building the web app |
+| lightweight-charts | candlestick rendering |
+| lucide | icons |
+| @anthropic-ai/sdk | AI coach |
+| Fontsource (IBM Plex Sans) | fonts bundled locally, so no font CDN |

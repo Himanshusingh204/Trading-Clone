@@ -1,0 +1,100 @@
+import { simulate, type Order, type Trade } from './backtest.ts';
+import { MARKETS, localClock } from './markets.ts';
+import { closeTime, closedOnly } from './resample.ts';
+import type { Candle, MarketId, Side } from './types.ts';
+
+/** A practice trade. Only what was decided is stored; the outcome is recomputed until it closes. */
+export interface PaperTrade {
+  id: string;
+  symbol: string;
+  market: MarketId;
+  side: Side;
+  openedAt: number;
+  plannedEntry: number;
+  stopDist: number;
+  rr: number;
+  qty: number;
+  costPct: number;
+  /** Older trades: move the stop to entry at 1R. */
+  breakeven?: boolean;
+  first?: Order['first'];
+  source?: 'yahoo' | 'alpaca' | 'demo' | 'upstox' | 'fyers';
+  /** Saved once closed, so it survives after the price history ages out. */
+  result?: Result;
+}
+
+export interface Result {
+  status: 'pending' | 'open' | 'closed';
+  entry?: number;
+  exit?: number;
+  exitTime?: number;
+  pct?: number;
+  r?: number;
+  reason?: Trade['reason'] | 'expired';
+}
+
+/** Shorter than the shortest history any source keeps, so one short reply cannot end a recent trade. */
+const EXPIRY = 15 * 86400;
+
+export type Settled = PaperTrade & Result;
+
+/** Same fill rules as the backtest: next bar's open, stop first, square off at the session's end. */
+export function settle(trade: PaperTrade, five: Candle[], now: number): Settled {
+  if (trade.result) return { ...trade, ...trade.result };
+  // If history no longer reaches back to the opening, a later bar must not pose as the fill.
+  if (five.length && five[0].time > trade.openedAt) {
+    // Once it is well out of reach the result can never be known; close it so the symbol is free again.
+    return now - trade.openedAt > EXPIRY ? { ...trade, status: 'closed', reason: 'expired' } : { ...trade, status: 'pending' };
+  }
+  const after = closedOnly(five, 5, trade.market, now).filter((b) => b.time >= trade.openedAt);
+  if (!after.length) return { ...trade, status: 'pending' };
+
+  // simulate() fills on the bar after the signal, so give it a placeholder signal bar.
+  const bars = [after[0], ...after];
+  const day = bars.map((b) => localClock(b.time, trade.market).day);
+  const sessionEnd = (i: number) => {
+    if (i === 0) return false;
+    const end = closeTime(bars[i], 5, trade.market);
+    return localClock(end, trade.market).minute >= MARKETS[trade.market].close || (i + 1 < bars.length && day[i + 1] !== day[i]);
+  };
+  const orders = bars.map((_, i) => (i === 0 ? { side: trade.side, stopDist: trade.stopDist, rr: trade.rr, first: trade.first ?? (trade.breakeven ? { at: 1, size: 0 } : undefined) } : null));
+  // A fill on the session's very last bar is refused by simulate(), so such a trade never starts.
+  const [done] = simulate(bars, orders, trade.costPct, sessionEnd);
+  if (!done) return { ...trade, status: 'closed', reason: 'day end', pct: 0, r: 0 };
+  const stillOpen = done.reason === 'end of data';
+  return {
+    ...trade,
+    status: stillOpen ? 'open' : 'closed',
+    entry: done.entry, exit: done.exit, exitTime: done.exitTime,
+    pct: done.pct, r: done.r, reason: stillOpen ? undefined : done.reason,
+  };
+}
+
+export function journalStats(trades: Settled[]) {
+  // Trades that never filled are not evidence either way.
+  const closed = trades.filter((t) => t.status === 'closed' && t.entry !== undefined);
+  return {
+    closed: closed.length,
+    winRate: closed.length ? (closed.filter((t) => t.pct! > 0).length / closed.length) * 100 : 0,
+    totalR: closed.reduce((sum, t) => sum + t.r!, 0),
+  };
+}
+
+export const DAILY_STOP_R = -2;
+
+/** Discipline guard: two full losses in one day means stop. */
+export function stopForToday(trades: Settled[], market: MarketId, now: number): boolean {
+  const today = localClock(now, market).day;
+  const todays = trades.filter((t) => t.market === market && t.exitTime && localClock(t.exitTime, market).day === today);
+  return journalStats(todays).totalR <= DAILY_STOP_R;
+}
+
+/** For spreadsheets and other journalling tools. */
+export function journalCsv(trades: Settled[]): string {
+  const iso = (t?: number) => (t === undefined ? '' : new Date(t * 1000).toISOString());
+  const rows = trades.map((t) => [
+    iso(t.openedAt), t.symbol, t.side === 'long' ? 'buy' : 'sell', t.qty, t.status,
+    t.entry, t.exit, iso(t.exitTime), t.pct, t.r, t.reason,
+  ].map((v) => v ?? '').join(','));
+  return ['opened,symbol,side,qty,status,entry,exit,closed,return_pct,result_r,reason', ...rows].join('\r\n') + '\r\n';
+}

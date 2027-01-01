@@ -1,0 +1,17 @@
+# Free hosting on https://render.com: New > Blueprint > this repository. Steps in README.md.
+services:
+  - type: web
+    name: sangam
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci --include=dev && npx vite build
+    startCommand: node server/index.ts
+    healthCheckPath: /
+    autoDeployTrigger: commit
+    envVars:
+      # Made by Render and kept in its Environment page. Everyone who opens the app needs it.
+      - key: ACCESS_KEY
+        generateValue: true
+      - key: NODE_VERSION
+        value: 24
