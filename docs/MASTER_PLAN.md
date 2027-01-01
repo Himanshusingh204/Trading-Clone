@@ -156,3 +156,13 @@ figures quoted in README are from before the quote-time fix, which does not chan
 - [x] Planner warns when fees take more than 15% of the risk.
 - [x] Faster: coin downloads together, quick time zones, instant switching from the list, quicker AI setting.
 - [x] Tested and left out: first half hour predicts the last (Gao and others, 2018). 60 days, 22 symbols: won 37-54%, average from -0.10% to +0.04% a trade before fees, and no group was clearly good in both parts.
+
+## Round 7 (1 Jan 2027): complete tools, clear times, phone layout, simpler code
+- [x] Files moved into folders by job (chart, pages, panels, data, ui) with plain names
+- [x] Times carry their day and year; market open or closed with a countdown; key figures
+- [x] 24 indicators and more drawing tools (channel, shapes, Fibonacci extension, eraser)
+- [x] Request timeouts, one retry, offline message, `/api/health`
+- [x] Short hints in the app, new Learn articles, light-theme pictures in the README
+- [x] Phone: rotation keeps the chart, higher chart, no sideways scroll (checked at 375 px in a browser, not on a real phone)
+- [ ] Put it on Render and open it from a phone
+- [ ] Still not built: brush, chart patterns, compare symbols, news of its own, alerts while the app is closed

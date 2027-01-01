@@ -99,6 +99,8 @@
         </details>
         <button type="button" class="icon quiet pane" id="pane-side" title="Show or hide the signal panel" aria-label="Signal panel"><i data-lucide="panel-right"></i></button>
       </div>
+      <p class="session" id="session"></p>
+      <dl class="stats-row" id="stats" aria-label="Key figures"></dl>
       <div class="callbar" id="call">
         <div class="call-body" id="call-body" aria-live="polite"></div>
         <div class="call-foot">
@@ -115,13 +117,14 @@
       <div class="chartrow">
         <div class="tools" id="tools" role="toolbar" aria-label="Chart tools">
           <button type="button" data-tool="" title="Move and zoom" aria-label="Move and zoom"><i data-lucide="crosshair"></i></button>
-          <details class="menu fly"><summary title="Lines" aria-label="Lines"><i data-lucide="trending-up"></i></summary><div class="pop"><button type="button" data-tool="trend"><i data-lucide="trending-up"></i>Trend line</button><button type="button" data-tool="ray"><i data-lucide="arrow-up-right"></i>Ray</button><button type="button" data-tool="level"><i data-lucide="minus"></i>Horizontal line</button><button type="button" data-tool="vline"><i data-lucide="separator-vertical"></i>Vertical line</button></div></details>
-          <details class="menu fly"><summary title="Box and text" aria-label="Box and text"><i data-lucide="square-dashed"></i></summary><div class="pop"><button type="button" data-tool="rect"><i data-lucide="square-dashed"></i>Box</button><button type="button" data-tool="text"><i data-lucide="type"></i>Text note</button></div></details>
-          <button type="button" data-tool="fib" title="Fibonacci: click the start and end of a move" aria-label="Fibonacci: click the start and end of a move"><i data-lucide="align-justify"></i></button>
+          <details class="menu fly"><summary title="Lines" aria-label="Lines"><i data-lucide="trending-up"></i></summary><div class="pop plain"><button type="button" data-tool="trend"><i data-lucide="trending-up"></i>Trend line</button><button type="button" data-tool="ray"><i data-lucide="arrow-up-right"></i>Ray</button><button type="button" data-tool="extended"><i data-lucide="move-diagonal"></i>Extended line</button><button type="button" data-tool="channel"><i data-lucide="equal"></i>Parallel channel</button><button type="button" data-tool="level"><i data-lucide="minus"></i>Horizontal line</button><button type="button" data-tool="hray"><i data-lucide="arrow-right"></i>Horizontal ray</button><button type="button" data-tool="vline"><i data-lucide="separator-vertical"></i>Vertical line</button></div></details>
+          <details class="menu fly"><summary title="Shapes and notes" aria-label="Shapes and notes"><i data-lucide="square-dashed"></i></summary><div class="pop plain"><button type="button" data-tool="rect"><i data-lucide="square-dashed"></i>Box (zone)</button><button type="button" data-tool="ellipse"><i data-lucide="circle-dashed"></i>Circle</button><button type="button" data-tool="arrow"><i data-lucide="move-up-right"></i>Arrow</button><button type="button" data-tool="text"><i data-lucide="type"></i>Text note</button></div></details>
+          <details class="menu fly"><summary title="Fibonacci" aria-label="Fibonacci"><i data-lucide="align-justify"></i></summary><div class="pop plain"><button type="button" data-tool="fib"><i data-lucide="align-justify"></i>Fibonacci retracement</button><button type="button" data-tool="fibext"><i data-lucide="list-plus"></i>Fibonacci extension</button></div></details>
           <button type="button" data-tool="position" title="Long or short position: click entry, then stop" aria-label="Long or short position: click entry, then stop"><i data-lucide="pencil-ruler"></i></button>
           <button type="button" data-tool="measure" title="Measure: click two points" aria-label="Measure: click two points"><i data-lucide="ruler"></i></button>
           <button type="button" data-tool="alert" title="Price alert: click a price" aria-label="Price alert: click a price"><i data-lucide="bell"></i></button>
           <hr>
+          <button type="button" data-tool="erase" title="Eraser: remove one drawing" aria-label="Eraser: remove one drawing"><i data-lucide="eraser"></i></button>
           <button type="button" id="undo" title="Undo drawing" aria-label="Undo drawing"><i data-lucide="undo-2"></i></button>
           <details class="menu fly"><summary title="More drawing tools" aria-label="More drawing tools"><i data-lucide="ellipsis"></i></summary><div class="pop">
             <button type="button" id="redo"><i data-lucide="redo-2"></i>Redo drawing</button>
@@ -144,6 +147,7 @@
         </div>
       </div>
       <small class="muted" id="marks-note" hidden>Arrows are past test trades: green won, red lost. They are not a call to trade now.</small>
+      <small class="muted">Drag to move, pinch or scroll to zoom. Pick a tool, then click the chart. Rest on a button to see its name.</small>
       <small class="muted legal">Not investment advice. Prices may be late or wrong. Charts: <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer">TradingView Lightweight Charts™</a></small>
     </section>
 
@@ -156,6 +160,7 @@
         <button type="button" role="tab" id="tab-results" aria-controls="results" data-view="results">Past test</button>
         <button type="button" role="tab" id="tab-coach" aria-controls="coach" data-view="coach">AI help</button>
       </div>
+      <p class="tip" id="tip"></p>
       <div class="panel" id="plan" role="tabpanel" aria-labelledby="tab-plan" tabindex="0"></div>
       <div class="panel" id="smc" role="tabpanel" aria-labelledby="tab-smc" tabindex="0"></div>
       <div class="panel" id="planner" role="tabpanel" aria-labelledby="tab-planner" tabindex="0"></div>
@@ -182,7 +187,7 @@
     <div class="lead">
       <h1>How to use</h1>
       <p>This is a learning tool. It places no orders, and its signals are often wrong. Follow the six steps below in this order every day.</p>
-      <nav class="subnav" aria-label="Guide sections"><button type="button" data-scroll="g-start">Daily routine</button><button type="button" data-scroll="g-chart">Chart</button><button type="button" data-scroll="g-tabs">Pages</button><button type="button" data-scroll="g-phone">Phone</button><button type="button" data-scroll="g-research">Studies</button><button type="button" data-scroll="g-words">Words</button><button type="button" data-scroll="g-safety">What not to do</button></nav>
+      <nav class="subnav" aria-label="Guide sections"><button type="button" data-scroll="g-start">Daily routine</button><button type="button" data-scroll="g-chart">Chart</button><button type="button" data-scroll="g-tabs">Pages</button><button type="button" data-scroll="g-phone">Phone</button><button type="button" data-scroll="g-research">Studies</button><button type="button" data-scroll="g-indicators">Indicators</button><button type="button" data-scroll="g-words">Words</button><button type="button" data-scroll="g-safety">What not to do</button></nav>
     </div>
 
     <section id="g-start"><h2>Daily routine</h2>
@@ -203,7 +208,9 @@
         <article><h3>Entries and exits</h3><p>An <b>arrow</b> is where a past trade began, a <b>dot</b> is where half was closed, and a <b>square</b> is where it ended. Green won and red lost; the result in R is beside the arrow. Arrows are history, not a signal to trade now. These are the same trades as in Past test. Press <b>Show on chart</b> above the chart, or any trade in Past test, to see its stop (red box) and target (green box). Open <b>Why it bought</b> or <b>Why it sold</b> to read the reasons.</p></article>
         <article><h3>SMC drawings</h3><p>Green boxes are buy zones and red boxes are sell zones: solid edges for order blocks, dashed for gaps. Faint boxes are finished. Lines mark <b>BOS</b>, <b>CHoCH</b> and <b>Sweep</b>. They start switched off to keep the chart clear: choose <b>SMC zones</b> or <b>Everything</b> in <b>Show</b> under the chart. Renko charts do not show them.</p></article>
         <article><h3>Reversals</h3><p>A line marked <b>Reversal up</b> or <b>Reversal down</b> starts at the tip of a stretched move and ends at the candle that broke the other way. It appears only after that break, so it is never at the very bottom or top in time. Choose <b>Reversals</b> in <b>Show</b> under the chart to see them.</p></article>
-        <article><h3>Drawing tools</h3><p>Lines, box, text, Fibonacci, long/short position, measure, magnet, undo and redo. For two-click tools, click the start and then the end.</p></article>
+        <article><h3>Drawing tools</h3><p><b>Lines:</b> trend, ray, extended, parallel channel, horizontal line and ray, vertical line. <b>Shapes:</b> box, circle, arrow, text. <b>Fibonacci:</b> retracement and extension. Also long/short position, measure and price alert. The words over the chart say what to click. The <b>eraser</b> removes one drawing; <b>undo</b> takes back the last. Drawings are saved for each symbol.</p></article>
+        <article><h3>Key figures</h3><p>Above the chart: today's open, high, low, the previous close, volume and the highest and lowest price of 52 weeks. Near the 52-week high means the stock has been strong; it does not mean it will go on.</p></article>
+        <article><h3>Market hours and times</h3><p>The line under the price says whether the market is open and when that changes, with the time now. NSE trades 09:15 to 15:30 India time, US markets 09:30 to 16:00 New York time, coins all day. Older times show their date, and the year if it is not this year.</p></article>
         <article><h3>Price alert</h3><p>Pick the bell tool and click a price on the chart. An alert can only ring while the app is open.</p></article>
         <article><h3>Replay</h3><p>Under <b>More</b>. Old candles play one by one, so you can practise without seeing what came next. Zones and trades appear only as they would have at that moment.</p></article>
       </div>
@@ -242,6 +249,11 @@
       </div>
     </section>
 
+    <section id="g-indicators"><h2>Indicators</h2>
+      <p class="muted">Turn them on in the Indicators menu above the chart. They describe past prices; none of them can see the future. Two or three are enough.</p>
+      <dl id="indicator-list"></dl>
+    </section>
+
     <section id="g-words"><h2>What the words mean</h2>
       <dl>
         <dt>Candle</dt><dd>The price over one slice of time: first (open), highest (high), lowest (low) and last (close). Green means the price rose, red means it fell.</dd>
@@ -265,6 +277,10 @@
         <dt>EMA 20, 50, 200</dt><dd>Lines of average past price. Price or the shorter line above usually means an uptrend.</dd>
         <dt>Supertrend, MACD</dt><dd>Indicators of trend and its strength.</dd>
         <dt>RSI</dt><dd>From 0 to 100. Here, above 55 means buyers are stronger and below 45 means sellers are.</dd>
+        <dt>Volume</dt><dd>How many shares or coins changed hands. A move on high volume is taken more seriously.</dd>
+        <dt>VWAP</dt><dd>The average price paid today, weighted by volume.</dd>
+        <dt>Pivot points</dt><dd>Levels worked out from yesterday's high, low and close. P is the middle; R1 and R2 are above, S1 and S2 below.</dd>
+        <dt>ATR</dt><dd>The usual size of one candle. A stop closer than this is often hit by ordinary noise.</dd>
         <dt>Backtest</dt><dd>Running the same rule on old data. A good result is no promise for the future.</dd>
       </dl>
     </section>

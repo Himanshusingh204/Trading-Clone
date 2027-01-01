@@ -7,7 +7,7 @@ services:
     region: singapore
     buildCommand: npm ci --include=dev && npx vite build
     startCommand: node server/index.ts
-    healthCheckPath: /
+    healthCheckPath: /api/health
     autoDeployTrigger: commit
     envVars:
       # Made by Render and kept in its Environment page. Everyone who opens the app needs it.

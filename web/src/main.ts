@@ -7,7 +7,7 @@ import '@fontsource/anek-latin/500.css';
 import '@fontsource/anek-latin/600.css';
 import './styles.css';
 import {
-  AlignJustify, ArrowUpRight, Bell, BookOpen, Camera, ChartCandlestick, Crosshair, Ellipsis, Eye, Globe, History, Layers, LayoutGrid, List,
+  AlignJustify, ArrowRight, ArrowUpRight, CircleDashed, Equal, Eraser, ListPlus, MoveDiagonal, MoveUpRight, Bell, BookOpen, Camera, ChartCandlestick, Crosshair, Ellipsis, Eye, Globe, History, Layers, LayoutGrid, List,
   Magnet, Maximize, Minus, NotebookPen, PanelLeft, PanelRight, PencilRuler, Play, Redo2, RefreshCw, Rewind, Ruler, Search, SeparatorVertical,
   RotateCcw, Settings, SkipForward, SlidersHorizontal, Sparkles, SquareDashed, Target, Trash2, TrendingUp, Type, Undo2, X,
   createIcons,
@@ -19,35 +19,38 @@ import { scenarios } from '../../shared/planner.ts';
 import { tradingViewUrl } from '../../shared/links.ts';
 import { candidates, shortName } from '../../shared/symbols.ts';
 import type { Plan } from '../../shared/strategy.ts';
-import { createAlerts } from './alerts.ts';
-import { bindCallBar } from './callbar.ts';
-import { findSymbols, getCandles, recentCandles, getConfig } from './api.ts';
-import type { ChartStyle, Toggle } from './chart.ts';
-import { bindChartControls, clearCharts, drawCharts, dropTrade, layerSwitch, locate, stopReplay, tickCharts } from './chartview.ts';
+import { createAlerts } from './data/alerts.ts';
+import { bindCallBar } from './panels/signal-strip.ts';
+import { findSymbols, getCandles, recentCandles, getConfig } from './data/api.ts';
+import { INDICATORS, type ChartStyle } from './chart/price-chart.ts';
+import { bindChartControls, clearCharts, drawCharts, dropTrade, layerSwitch, locate, stopReplay, tickCharts } from './chart/chart-area.ts';
 import { asOfTime } from '../../shared/freshness.ts';
 import { summary } from '../../shared/summary.ts';
-import { setupCoach } from './coach.ts';
-import { bindClock } from './clock.ts';
-import { bindDisplay } from './display.ts';
-import { bindActivity, note, showMood } from './activity.ts';
-import { $, h } from './dom.ts';
-import { bindDrawingTools, forgetUndone } from './drawing.ts';
-import { renderMarkets } from './explore.ts';
-import { startLive } from './live.ts';
-import { addPaperTrade, renderJournal, watchTrades } from './journal.ts';
-import { VERDICT, price, read, refreshWatchCalls, renderPlan, renderWatchlist, when } from './panels.ts';
-import { openPastTest, renderBacktest } from './pasttest.ts';
-import { renderPlanner } from './planner.ts';
-import { drawQuote } from './quote.ts';
-import { renderSmc, updateSmc } from './smc.ts';
+import { drawMarketStatus, startMarketStatus } from './ui/market-status.ts';
+import { setupCoach } from './panels/ai-help.ts';
+import { bindClock } from './ui/clock.ts';
+import { bindDisplay } from './ui/display.ts';
+import { bindActivity, note, showMood } from './ui/activity.ts';
+import { $, h } from './ui/dom.ts';
+import { bindDrawingTools, forgetUndone } from './chart/drawing-tools.ts';
+import { renderMarkets } from './pages/markets.ts';
+import { startLive } from './data/live-prices.ts';
+import { addPaperTrade, renderJournal, watchTrades } from './pages/practice.ts';
+import { VERDICT, read, renderPlan } from './panels/signal.ts';
+import { price, when } from './ui/format.ts';
+import { refreshWatchCalls, renderWatchlist } from './panels/stock-list.ts';
+import { openPastTest, renderBacktest } from './pages/past-test.ts';
+import { renderPlanner } from './panels/planner.ts';
+import { drawQuote } from './ui/quote.ts';
+import { renderSmc, updateSmc } from './panels/smc.ts';
 import { RULES } from '../../shared/smc.ts';
 import { EXITS, EXIT_IDS } from '../../shared/signal.ts';
-import { suggestions } from './search.ts';
-import { chosenExit, chosenRule, costFor, current, market, press, save, state, stored } from './state.ts';
-import { stream } from './stream.ts';
-import { notify, toast } from './toast.ts';
-import { closeTrade, tradeEvents } from './trades.ts';
-import { drawTradingView } from './tradingview.ts';
+import { suggestions } from './ui/search.ts';
+import { chosenExit, chosenRule, costFor, current, market, press, save, state, stored } from './data/state.ts';
+import { stream } from './data/coin-stream.ts';
+import { notify, toast } from './ui/toast.ts';
+import { closeTrade, tradeEvents } from './panels/trade-list.ts';
+import { drawTradingView } from './chart/tradingview.ts';
 
 const alerts = createAlerts(() => state.source, notice);
 let coach: ReturnType<typeof setupCoach>;
@@ -76,6 +79,14 @@ function notice(message: string, ...actions: HTMLElement[]) {
 const PAGES: Record<string, string> = { markets: 'explore', test: 'test-page', journal: 'journal-page', guide: 'guide' };
 /** What the address shows, so the Back button works and a page can be bookmarked. */
 const ROUTES: Record<string, string> = { chart: 'chart', watch: 'stocks', plan: 'signal', smc: 'smc', planner: 'planner', coach: 'ai', markets: 'markets', test: 'past-test', journal: 'practice', guide: 'learn', results: 'chart-past-test' };
+/** One line under the side tabs: what the tab is for and what to do there. */
+const TIPS: Record<string, string> = {
+  plan: 'Read the answer, then the five checks. Wait means do nothing.',
+  smc: 'Pick an entry rule. The map shows zones on 4h, 1h and 15m.',
+  planner: 'Type entry, stop and target to see the quantity and what you could lose.',
+  results: 'What this rule did on old prices. Press a trade to see it on the chart.',
+  coach: 'Ask for a second opinion. Check every price it gives.',
+};
 const TITLES: Record<string, string> = { markets: 'Markets', test: 'Past test', journal: 'Practice', guide: 'Learn' };
 const SIDE = ['plan', 'smc', 'planner', 'results', 'coach'];
 
@@ -139,6 +150,7 @@ function setView(view: string, address: 'push' | 'replace' | 'keep' = 'push') {
   $('more').toggleAttribute('data-here', !!$('more').querySelector('[aria-current]'));
   const panel = SIDE.includes(view) ? view : sideTab;
   for (const b of document.querySelectorAll<HTMLElement>('.tabs button')) b.setAttribute('aria-selected', String(b.dataset.view === panel));
+  $('tip').textContent = TIPS[panel];
   markBars();
   document.title = TITLES[view] ? `${TITLES[view]}, Sangam` : 'Sangam: six timeframes, one decision';
   const route = `#/${ROUTES[!page && !onPhone() && view === 'plan' ? 'chart' : view]}`;
@@ -361,6 +373,7 @@ async function load(symbol = state.symbol, quiet = false) {
   drawTradingView(tradingViewOn, state.symbol);
   press($('markets'), 'market', market());
   syncClock();
+  drawMarketStatus();
   $<HTMLInputElement>('symbol').value = symbol;
   if (!quiet) notice('');
   showMood('busy');
@@ -552,7 +565,7 @@ function bindPages() {
   }
   addEventListener('popstate', () => followAddress());
   // Turning a phone or resizing the window can swap the layout under an open view.
-  matchMedia('(max-width: 900px)').addEventListener('change', () => setView(openView(), 'replace'));
+  matchMedia('(max-width: 900px)').addEventListener('change', () => setView(onPhone() && location.hash === '#/chart' ? 'chart' : openView(), 'replace'));
   // Arrow keys move along the tabs, as screen readers announce.
   const tabs = [...document.querySelectorAll<HTMLElement>('.tabs button')];
   for (const [i, tab] of tabs.entries()) {
@@ -572,8 +585,7 @@ function bindPages() {
 
 /** The "Indicators" menu. */
 function bindIndicators() {
-  const names: [Toggle, string, string][] = [['ema20', 'EMA 20', '--ema20'], ['ema50', 'EMA 50', '--ema50'], ['ema200', 'EMA 200', '--ema200'], ['bb', 'Bollinger bands', ''], ['vwap', 'VWAP', '--brand'], ['supertrend', 'Supertrend', ''], ['volume', 'Volume', ''], ['rsi', 'RSI', ''], ['macd', 'MACD', ''], ['stoch', 'Stochastic', ''], ['adx', 'ADX (trend strength)', ''], ['donchian', 'Donchian channel', '']];
-  $('toggles').append(...names.map(([key, label, color]) => {
+  const boxFor = ([key, , label, help, color]: (typeof INDICATORS)[number]) => {
     const box = h('input', { type: 'checkbox', checked: state.toggles.has(key) });
     box.addEventListener('change', () => {
       if (box.checked) state.toggles.add(key);
@@ -581,8 +593,10 @@ function bindIndicators() {
       save('toggles', [...state.toggles]);
       drawCharts();
     });
-    return h('label', {}, box, color && h('span', { class: 'swatch', style: `background:var(${color})` }), label);
-  }));
+    return h('label', { title: help }, box, color && h('span', { class: 'swatch', style: `background:var(${color})` }), h('span', {}, label, h('small', { class: 'muted' }, help)));
+  };
+  const group = (name: string, where: string) => [h('h4', {}, name), ...INDICATORS.filter((i) => i[1] === where).map(boxFor)];
+  $('toggles').append(...group('On the price', 'price'), ...group('In a strip below', 'below'));
 
   $('toggles').prepend(layerSwitch('smc', 'SMC zones and breaks'), layerSwitch('turns', 'Reversals (where price turned)'), layerSwitch('trades', 'Past trades (entry and exit)'));
 
@@ -637,7 +651,7 @@ function welcome() {
 }
 
 function start() {
-  createIcons({ icons: { AlignJustify, ArrowUpRight, Bell, BookOpen, Camera, ChartCandlestick, Crosshair, Ellipsis, Eye, Globe, History, Layers, LayoutGrid, List, Magnet, Maximize, Minus, NotebookPen, PanelLeft, PanelRight, PencilRuler, Play, Redo2, RefreshCw, Rewind, Ruler, Search, SeparatorVertical, RotateCcw, Settings, SkipForward, SlidersHorizontal, Sparkles, SquareDashed, Target, Trash2, TrendingUp, Type, Undo2, X } });
+  createIcons({ icons: { AlignJustify, ArrowRight, ArrowUpRight, CircleDashed, Equal, Eraser, ListPlus, MoveDiagonal, MoveUpRight, Bell, BookOpen, Camera, ChartCandlestick, Crosshair, Ellipsis, Eye, Globe, History, Layers, LayoutGrid, List, Magnet, Maximize, Minus, NotebookPen, PanelLeft, PanelRight, PencilRuler, Play, Redo2, RefreshCw, Rewind, Ruler, Search, SeparatorVertical, RotateCcw, Settings, SkipForward, SlidersHorizontal, Sparkles, SquareDashed, Target, Trash2, TrendingUp, Type, Undo2, X } });
 
   bindDisplay(redrawColours);
   bindActivity();
@@ -647,6 +661,7 @@ function start() {
   watchBars();
   bindTrades();
   bindIndicators();
+  $('indicator-list').append(...INDICATORS.flatMap(([, , name, help]) => [h('dt', {}, name), h('dd', {}, help)]));
   syncCallBar = bindCallBar(ruleChanged);
   bindChartControls();
   syncClock = bindClock(redrawTimes);
@@ -657,6 +672,7 @@ function start() {
   });
   coach = setupCoach(chartSummary, () => current.data && current.analysis && { last: current.data.five.at(-1)?.close ?? NaN, side: current.analysis.side, live: current.live === 'live' });
 
+  startMarketStatus();
   followAddress('replace');
   drawCharts();
   welcome();
@@ -672,6 +688,9 @@ function start() {
   }).catch((e: Error & { status?: number }) => (e.status === 401 ? askForKey(e.message) : notice(e.message)));
 
   startLive(() => void load(state.symbol, true), () => showMood(moodNow(), true));
+  // A phone that loses signal must say so, and catch up the moment it returns.
+  addEventListener('offline', () => { showMood('old'); notice('No internet. The prices on screen are not updating.'); });
+  addEventListener('online', () => { notice(''); void load(state.symbol, Boolean(current.data)); });
   // Coming back to the tab should not show old prices while waiting for the next refresh.
   document.addEventListener('visibilitychange', () => { if (!document.hidden && current.data) void load(state.symbol, true); });
   // A full refresh once a minute keeps indicators and signals right.

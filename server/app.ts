@@ -90,9 +90,12 @@ export function createApp({ root, provider, accessKey, allowedHost, tls, recorde
 
   const handle = async (req: IncomingMessage, res: ServerResponse) => {
     try {
+      const url = new URL(req.url ?? '/', 'http://localhost');
+      // Says only that the server is up. A host asks this under its own name and without the key.
+      if (url.pathname === '/api/health') return send(res, 200, { ok: true, time: Math.floor(Date.now() / 1000) });
+
       const host = req.headers.host ?? '';
       if (!HOST_RE.test(host) && !(allowedHost && host.replace(/:\d+$/, '').toLowerCase() === allowedHost.toLowerCase())) throw new UserError('Unknown host.', 403);
-      const url = new URL(req.url ?? '/', 'http://localhost');
 
       if (url.pathname.startsWith('/api/')) {
         if (accessKey && !authorised(req, accessKey)) throw new UserError('Access key missing or wrong.', 401);

@@ -8,9 +8,17 @@ Works on computers, tablets and phones.
 
 ![The chart, with the signal panel beside it](docs/images/chart.png)
 
-| Past test | Learn |
+| Markets | Practice |
 |---|---|
+| ![Markets page](docs/images/markets.png) | ![Practice page](docs/images/practice.png) |
+| **Past test** | **Learn** |
 | ![Past test page](docs/images/past-test.png) | ![Learn page](docs/images/learn.png) |
+
+**On a phone**
+
+| Chart | Signal | Stocks |
+|---|---|---|
+| ![Chart on a phone](docs/images/phone-chart.png) | ![Signal on a phone](docs/images/phone-signal.png) | ![Stock list on a phone](docs/images/phone-stocks.png) |
 
 ## Start here (for a friend, in plain English)
 
@@ -116,7 +124,7 @@ Copy `.env.example` to `.env`, fill one AI line and restart. Anthropic (`ANTHROP
 
 ## Using it
 
-New to trading? Open **Learn** for a short guide. Every page has its own address, so Back, Forward and bookmarks work.
+New to trading? Open **Learn** for a short guide. Each side tab has a one-line hint on how to use it. Every page has its own address, so Back, Forward and bookmarks work.
 
 | Where | What you get |
 |---|---|
@@ -127,9 +135,12 @@ New to trading? Open **Learn** for a short guide. Every page has its own address
 | Markets page | Indices, gainers, losers, crypto, metals, currencies; heatmap, screener, economic calendar, news and company results (TradingView widgets) |
 | Markets | NSE, US, and "Crypto+Gold" (coins, gold, silver, oil) |
 | Chart | W, D, 4h to 5m; 1D to All ranges; eight chart styles; all six side by side. **Auto** brings a dragged or zoomed chart back to the right place. **Clock**: your time or the exchange's |
-| Chart tools | Trend line, ray, horizontal and vertical line, box, text, Fibonacci, long/short position, measure, price alert, magnet, hide, undo/redo, save picture, send to AI |
+| Chart tools | **Lines:** trend, ray, extended, parallel channel, horizontal line and ray, vertical. **Shapes:** box, circle, arrow, text. **Fibonacci:** retracement and extension. Also long/short position, measure, price alert, eraser, magnet, hide, undo/redo, save picture, send to AI. The line under the chart says what to click next |
 | Replay | Past candles one at a time, future hidden |
-| Indicators | EMA 20/50/200, Bollinger, VWAP, Supertrend, volume, RSI, MACD, Stochastic, ADX, Donchian, each in its own strip |
+| Indicators | 24, grouped and each explained in one line. On the price: EMA 20/50/200, SMA 50/200, VWAP, Bollinger, Keltner, Donchian, Supertrend, Parabolic SAR, Ichimoku, previous day levels, pivot points, volume. In their own strip: RSI, MACD, Stochastic, Williams %R, CCI, ADX, ATR, OBV, money flow |
+| Market status | Whether the market is open, and how long until it opens or closes |
+| Key figures | Open, high, low, previous close, volume and the 52-week range |
+| Times | Shown with the day (Today, Yesterday, or the full date), so an old price never looks new |
 | Signal | Buy, Sell or Wait with five checks, entry, stop and targets; hidden when the market is closed |
 | Exit plan | In Settings: close half early, or hold everything for 1:3. Every page follows it; Past test shows both |
 | SMC | Pick the entry rule used on every page (order block, fair value gap, liquidity sweep, all three, or trend reversal), see the SMC map of 4h, 1h and 15m, and back-test each rule |
@@ -190,6 +201,9 @@ npm test           # engine and server tests
 npm run typecheck
 npm run e2e        # browser smoke test; needs internet and Edge or Chrome
 ```
+
+The code is in three folders: `server/` fetches prices, `shared/` holds the rules and sums, and `web/` is what you see
+(`chart/`, `pages/`, `panels/`, `data/`, `ui/`).
 
 ## Documentation
 

@@ -39,9 +39,14 @@ never reach the browser. **Why is the engine in `shared/`?** One implementation 
 
 | Path | Responsibility |
 |---|---|
-| `shared/` | Pure logic, no browser or server APIs: types, market hours, resampling, indicators, `bias.ts` (4h and 1h direction), `smc.ts` and `reversal.ts` (15m entries), `explain.ts` (reasons for a trade in words), `signal.ts` (the one engine every page uses), backtest, freshness, paper journal, `risk.ts` (limits), `proof.ts` (long-test gates), AI contract (`coach.ts` rules and answer shape, `knowledge.ts` research facts, `summary.ts` the numbers sent, `prompt.ts` questions), demo data |
+| `shared/` | Pure logic, no browser or server APIs: types, `markets.ts`, `holidays.ts`, `time.ts` (every shown time, and whether a market is open), `stats.ts` (key figures and the day's move), resampling, indicators, `draw.ts` (drawing geometry), `bias.ts` (4h and 1h direction), `smc.ts` and `reversal.ts` (15m entries), `explain.ts`, `signal.ts` (the one engine every page uses), backtest, freshness, paper journal, `risk.ts`, `proof.ts` (long-test gates), AI contract (`coach.ts`, `knowledge.ts`, `summary.ts`, `prompt.ts`) |
 | `server/` | `app.ts` (routing, security, gzip), `providers.ts` (data and cache), `brokers.ts`, `binance.ts`, `ai.ts`, `claude-cli.ts`, `recorder.ts` (long test, off on public hosts), `index.ts` (start-up, HTTPS) |
-| `web/` | `main.ts` (start-up, pages, loading), `state.ts` (saved choices and what is on screen), `chartview.ts` (layout, ranges, replay), `drawing.ts` (drawing tools), `marks.ts` (SMC zones and trade boxes), `trades.ts` (trade list and the bar for one trade), `pasttest.ts`, `rules.ts` (entry-rule dropdown), `display.ts` (theme, text size, colours), `chart.ts`, `panels.ts`, `planner.ts`, `explore.ts` (Markets page), `journal.ts`, `coach.ts`, `toast.ts`, `alerts.ts`, `quote.ts`, `search.ts`, `stream.ts`, `tradingview.ts`, `styles.css`, `public/sw.js` |
+| `web/` | `src/main.ts` (start-up, pages, loading), `styles.css`, `public/sw.js`, and the folders below |
+| `web/src/chart/` | `price-chart.ts` (series and indicators), `chart-area.ts` (layout, ranges, replay), `drawing-tools.ts` (clicks and hints), `drawing-layer.ts` (paints and hit-tests shapes), `trade-marks.ts` (SMC zones, trade boxes), `tradingview.ts` |
+| `web/src/pages/` | `markets.ts`, `practice.ts`, `past-test.ts`, `long-test.ts` |
+| `web/src/panels/` | `signal.ts`, `stock-list.ts`, `planner.ts`, `smc.ts`, `ai-help.ts`, `signal-strip.ts`, `timeframe-streams.ts`, `trade-list.ts`, `rule-options.ts` |
+| `web/src/data/` | `api.ts` (every call to the server), `state.ts` (saved choices), `live-prices.ts`, `coin-stream.ts`, `alerts.ts` |
+| `web/src/ui/` | `dom.ts`, `format.ts`, `clock.ts`, `market-status.ts`, `quote.ts`, `search.ts`, `display.ts`, `activity.ts`, `toast.ts`, `clipboard.ts` |
 | `test/` | Node's built-in test runner |
 
 ## Data flow: loading a symbol
@@ -87,7 +92,9 @@ team of agents: much cheaper and fast enough for one person.
 
 | Method | Path | Returns |
 |---|---|---|
+| GET | `/api/health` | `{ ok, time }`; needs no key, for a host's health check |
 | GET | `/api/config` | `{ provider, ai, aiReady, alpaca, brokers }` |
+| GET | `/api/latest?symbol=&source=` | the newest price of one symbol |
 | GET | `/api/quotes?symbols=` | last price and day change, up to 60 symbols |
 | GET | `/api/candles?symbol=&source=yahoo\|alpaca\|upstox\|fyers\|demo` | `SymbolData` |
 | GET | `/api/search?q=` | matching NSE, BSE, US, coin and futures symbols |
@@ -105,6 +112,9 @@ Errors are `{ "error": "readable message" }` with a matching status code.
 | On a host (`render.yaml`, or `HOST` and `ALLOWED_HOST`) | `0.0.0.0:$PORT` | anyone can load the page; data needs the key | access key, required at start |
 
 Outbound: `query1.finance.yahoo.com`, `data.alpaca.markets`, `data-api.binance.vision`, `api.upstox.com`, `api-t1.fyers.in`; from the browser `data-stream.binance.vision` and `tradingview-widget.com`; and whichever AI is set up: `generativelanguage.googleapis.com`, `api.anthropic.com`, or Ollama on `localhost:11434`.
+**When the network is slow or gone:** the page gives up on a call after 90 seconds (10 minutes for the AI), tries a failed
+read once more, and says when the device is offline; prices load again when it comes back. Server errors are shown as plain text.
+
 Windows may ask to allow Node on private networks the first time you use `lan`; allow **private** only.
 To use it away from home, a private mesh VPN is safer than opening a router port; set `ALLOWED_HOST` to its name, which also turns the access key on. HTTPS: see README.
 
@@ -139,14 +149,14 @@ erDiagram
 - **Coins:** Binance first, Yahoo if that fails. The newest candle moves over a WebSocket; the verdict updates on the 60 s refresh.
 - **Failure:** provider errors become a message on screen; the old symbol's levels are cleared when you switch.
 - **Pages:** `setView()` in `web/src/main.ts` is the only way a page, side tab or phone screen opens. It writes the address (`#/practice`), so Back and bookmarks work.
-- **Activity:** `web/src/activity.ts` holds the live light and the list of what happened. Anything worth telling calls `note()`; every toast does so by itself.
+- **Activity:** `web/src/ui/activity.ts` holds the live light and the list of what happened. Anything worth telling calls `note()`; every toast does so by itself.
 - **Glass bars:** the top bar and phone dock lie over the pages. `watchBars()` measures them into `--bar` and `--foot`, which pad everything that scrolls beneath.
 - **Speed:** coin pages are fetched together and finished pages kept in memory; the page reuses candles it fetched in the last minute when a stock is opened, then refreshes; the stock list loads a few at a time.
-- **Times:** UTC internally; `web/src/clock.ts` shifts what is shown to this device's time (default) or the exchange's. Sessions, signals and day/week candles always use the exchange's.
+- **Times:** UTC internally; `web/src/ui/clock.ts` shifts what is shown to this device's time (default) or the exchange's. Sessions, signals and day/week candles always use the exchange's. `shared/time.ts` writes each time with its day (Today, Yesterday or the date, with the year once it is not this year's).
 - **Header and list prices:** the provider's own last or closing price against the previous daily close (coins: Binance's 24-hour change), never a guess from candles.
 - **NSE closing auction:** candles from 15:15 that never moved (Aug to Dec 2026) are dropped when loaded, because nobody could trade them.
 - **Known limits:** Yahoo can be delayed about 15 minutes, so the newest "closed" candle may be incomplete;
-  Alpaca's free feed is IEX only, so volume is partial; exchange holidays and half-days are not modelled.
+  Alpaca's free feed is IEX only, so volume is partial; `shared/holidays.ts` needs each new year's list added, and half-days are not modelled.
 
 ## Tools
 

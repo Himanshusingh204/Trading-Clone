@@ -41,6 +41,12 @@ test('a foreign Host header is refused (DNS rebinding)', async () => {
   assert.equal((await call('/api/config', { ...key, host: 'evil.example' })).status, 403);
 });
 
+test('the health check needs no key and answers under any name', async () => {
+  const res = await call('/api/health', { host: 'internal.example' });
+  assert.equal(res.status, 200);
+  assert.equal(JSON.parse(res.body).ok, true);
+});
+
 test('files outside the web folder cannot be read', async () => {
   for (const path of ['/../package.json', '/%2e%2e%2fpackage.json', '/..%5cpackage.json']) {
     const res = await call(path);

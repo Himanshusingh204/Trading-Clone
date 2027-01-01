@@ -192,3 +192,128 @@ export function candlePattern(bars: Candle[]): string | null {
   if (top >= body * 2 && bottom <= body) return 'Shooting star shape: high prices were rejected.';
   return null;
 }
+
+/** Plain average of the last `period` values. */
+export function sma(values: number[], period: number): number[] {
+  let sum = 0;
+  return values.map((v, i) => {
+    sum += v - (i >= period ? values[i - period] : 0);
+    return i + 1 >= period ? sum / period : NaN;
+  });
+}
+
+const typical = (b: Candle) => (b.high + b.low + b.close) / 3;
+const highOf = (bars: Candle[]) => bars.reduce((best, b) => Math.max(best, b.high), -Infinity);
+const lowOf = (bars: Candle[]) => bars.reduce((best, b) => Math.min(best, b.low), Infinity);
+
+/** Dots that trail the trend and jump to the other side when price crosses them. */
+export function parabolicSar(bars: Candle[], step = 0.02, max = 0.2): { line: number[]; dir: number[] } {
+  const line = bars.map(() => NaN);
+  const dir = bars.map(() => 0);
+  if (bars.length < 2) return { line, dir };
+  let up = bars[1].close >= bars[0].close;
+  let sar = up ? bars[0].low : bars[0].high;
+  let extreme = up ? bars[0].high : bars[0].low;
+  let speed = step;
+  for (let i = 1; i < bars.length; i++) {
+    const b = bars[i];
+    sar += speed * (extreme - sar);
+    // The dot may never be inside the last two candles.
+    const inside = [bars[i - 1], bars[Math.max(0, i - 2)]];
+    sar = up ? Math.min(sar, ...inside.map((x) => x.low)) : Math.max(sar, ...inside.map((x) => x.high));
+    if (up ? b.low < sar : b.high > sar) {
+      up = !up;
+      sar = extreme;
+      extreme = up ? b.high : b.low;
+      speed = step;
+    } else if (up ? b.high > extreme : b.low < extreme) {
+      extreme = up ? b.high : b.low;
+      speed = Math.min(max, speed + step);
+    }
+    line[i] = sar;
+    dir[i] = up ? 1 : -1;
+  }
+  return { line, dir };
+}
+
+/** Ichimoku cloud. The two leading lines are shown where they apply, 26 candles after they are worked out. */
+export function ichimoku(bars: Candle[]) {
+  const middle = (period: number) => bars.map((_, i) => {
+    if (i + 1 < period) return NaN;
+    const window = bars.slice(i + 1 - period, i + 1);
+    return (highOf(window) + lowOf(window)) / 2;
+  });
+  const conversion = middle(9);
+  const base = middle(26);
+  const long = middle(52);
+  const ahead = (values: number[]) => bars.map((_, i) => (i < 26 ? NaN : values[i - 26]));
+  return { conversion, base, spanA: ahead(conversion.map((v, i) => (v + base[i]) / 2)), spanB: ahead(long) };
+}
+
+/** A channel of 2 ATR around the 20 average. */
+export function keltner(bars: Candle[], period = 20, mult = 2) {
+  const mid = ema(bars.map((b) => b.close), period);
+  const range = atr(bars, period);
+  return { mid, upper: mid.map((v, i) => v + mult * range[i]), lower: mid.map((v, i) => v - mult * range[i]) };
+}
+
+/** Commodity Channel Index: beyond +100 or -100 the price is far from its recent average. */
+export function cci(bars: Candle[], period = 20): number[] {
+  const prices = bars.map(typical);
+  const mean = sma(prices, period);
+  return prices.map((p, i) => {
+    if (Number.isNaN(mean[i])) return NaN;
+    const spread = prices.slice(i + 1 - period, i + 1).reduce((sum, v) => sum + Math.abs(v - mean[i]), 0) / period;
+    return spread ? (p - mean[i]) / (0.015 * spread) : 0;
+  });
+}
+
+/** Williams %R: 0 is the top of the recent range, -100 the bottom. */
+export function williamsR(bars: Candle[], period = 14): number[] {
+  return bars.map((b, i) => {
+    if (i + 1 < period) return NaN;
+    const window = bars.slice(i + 1 - period, i + 1);
+    const high = highOf(window);
+    const low = lowOf(window);
+    return high > low ? ((high - b.close) / (high - low)) * -100 : -50;
+  });
+}
+
+/** On-balance volume: volume added on a rise, taken away on a fall. */
+export function obv(bars: Candle[]): number[] {
+  let total = 0;
+  return bars.map((b, i) => (total += i ? Math.sign(b.close - bars[i - 1].close) * b.volume : 0));
+}
+
+/** Money Flow Index: RSI that also weighs volume. Above 80 is hot, below 20 is cold. */
+export function mfi(bars: Candle[], period = 14): number[] {
+  const prices = bars.map(typical);
+  const flow = (i: number, way: number) => (i && Math.sign(prices[i] - prices[i - 1]) === way ? prices[i] * bars[i].volume : 0);
+  return bars.map((_, i) => {
+    if (i < period) return NaN;
+    let up = 0;
+    let down = 0;
+    for (let k = i - period + 1; k <= i; k++) {
+      up += flow(k, 1);
+      down += flow(k, -1);
+    }
+    return up + down ? (100 * up) / (up + down) : NaN;
+  });
+}
+
+/** Floor-trader pivot points from one finished day. */
+export function pivots({ high, low, close }: { high: number; low: number; close: number }) {
+  const p = (high + low + close) / 3;
+  return { r2: p + (high - low), r1: 2 * p - low, p, s1: 2 * p - high, s2: p - (high - low) };
+}
+
+/** High, low and close of the exchange day before the newest candle, or null if the chart holds only one day. */
+export function previousDay(bars: Candle[], market: MarketId) {
+  const day = (b: Candle) => localClock(b.time, market).day;
+  const last = bars.at(-1);
+  if (!last) return null;
+  const end = bars.findLastIndex((b) => day(b) < day(last));
+  if (end < 0) return null;
+  const before = bars.filter((b) => day(b) === day(bars[end]));
+  return { high: highOf(before), low: lowOf(before), close: bars[end].close };
+}

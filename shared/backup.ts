@@ -1,5 +1,5 @@
 /** What the browser keeps for you, as one file. The phone access key is deliberately not included. */
-const KEYS = /^(journal|watch|drawings|alerts|risk|theme|text|colours|toggles|marks|clock|away|style|symbol|source|tf|view|rule|exit|capital:(IN|US|GL)|cost:(IN|US|GL))$/;
+const KEYS = /^(journal|watch|drawings|alerts|risk|theme|text|colours|font|accent|toggles|marks|clock|away|style|symbol|source|tf|view|rule|exit|capital:(IN|US|GL)|cost:(IN|US|GL))$/;
 const LISTS = new Set(['journal', 'alerts', 'toggles', 'drawn']);
 
 export function makeBackup(entries: [string, string][]): string {
