@@ -23,7 +23,7 @@ function merge(bars: Candle[], newer: Candle[]) {
 
 let asking = false;
 
-async function fetchPrice() {
+async function fetchPrice(arrived: () => void) {
   const data = current.data;
   // Binance pushes coin prices by itself (stream.ts).
   if (!data || asking || current.replay !== null || data.name.endsWith('(Binance)')) return;
@@ -38,6 +38,7 @@ async function fetchPrice() {
     data.quoteTime = latest.quoteTime ?? data.quoteTime;
     drawQuote(data);
     tickCharts(data);
+    arrived();
   } catch {
     // The once-a-minute refresh reports failures; a missed tick needs no message.
   } finally {
@@ -46,7 +47,7 @@ async function fetchPrice() {
 }
 
 /** `candleClosed` runs shortly after each 5-minute candle ends, so signals follow without waiting. */
-export function startLive(candleClosed: () => void) {
+export function startLive(candleClosed: () => void, arrived: () => void) {
   let seconds = 0;
   let left: number | null = null;
   setInterval(() => {
@@ -58,7 +59,7 @@ export function startLive(candleClosed: () => void) {
     // The countdown jumping back up means a new candle has started.
     if (left !== null && now !== null && now > left) setTimeout(candleClosed, 3000);
     left = now;
-    if (seconds % PRICE_EVERY === 0 && current.live !== 'closed') void fetchPrice();
+    if (seconds % PRICE_EVERY === 0 && current.live !== 'closed') void fetchPrice(arrived);
     if (seconds % LIST_EVERY === 0) {
       refreshWatchPrices();
       refreshMarkets();

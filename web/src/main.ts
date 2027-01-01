@@ -2,11 +2,14 @@
 import '@fontsource/ibm-plex-sans/400.css';
 import '@fontsource/ibm-plex-sans/500.css';
 import '@fontsource/ibm-plex-sans/600.css';
+import '@fontsource/anek-latin/400.css';
+import '@fontsource/anek-latin/500.css';
+import '@fontsource/anek-latin/600.css';
 import './styles.css';
 import {
-  AlignJustify, ArrowUpRight, Bell, Camera, ChartCandlestick, CircleQuestionMark, Crosshair, Eye, Globe, LayoutGrid, List,
-  Magnet, Maximize, Minus, NotebookPen, PencilRuler, Play, Redo2, RefreshCw, Rewind, Ruler, Search, SeparatorVertical,
-  Settings, SkipForward, SlidersHorizontal, Sparkles, SquareDashed, Target, Trash2, TrendingUp, Type, Undo2, X,
+  AlignJustify, ArrowUpRight, Bell, BookOpen, Camera, ChartCandlestick, Crosshair, Ellipsis, Eye, Globe, History, Layers, LayoutGrid, List,
+  Magnet, Maximize, Minus, NotebookPen, PanelLeft, PanelRight, PencilRuler, Play, Redo2, RefreshCw, Rewind, Ruler, Search, SeparatorVertical,
+  RotateCcw, Settings, SkipForward, SlidersHorizontal, Sparkles, SquareDashed, Target, Trash2, TrendingUp, Type, Undo2, X,
   createIcons,
 } from 'lucide';
 import { DEFAULT_SYMBOLS, MARKETS, tfLabel } from '../../shared/markets.ts';
@@ -18,18 +21,21 @@ import { candidates, shortName } from '../../shared/symbols.ts';
 import type { Plan } from '../../shared/strategy.ts';
 import { createAlerts } from './alerts.ts';
 import { bindCallBar } from './callbar.ts';
-import { findSymbols, getCandles, getConfig } from './api.ts';
+import { findSymbols, getCandles, recentCandles, getConfig } from './api.ts';
 import type { ChartStyle, Toggle } from './chart.ts';
 import { bindChartControls, clearCharts, drawCharts, dropTrade, layerSwitch, locate, stopReplay, tickCharts } from './chartview.ts';
+import { asOfTime } from '../../shared/freshness.ts';
+import { summary } from '../../shared/summary.ts';
 import { setupCoach } from './coach.ts';
 import { bindClock } from './clock.ts';
 import { bindDisplay } from './display.ts';
+import { bindActivity, note, showMood } from './activity.ts';
 import { $, h } from './dom.ts';
 import { bindDrawingTools, forgetUndone } from './drawing.ts';
 import { renderMarkets } from './explore.ts';
 import { startLive } from './live.ts';
-import { addPaperTrade, renderJournal, settleAll } from './journal.ts';
-import { VERDICT, price, read, renderPlan, renderWatchlist, when } from './panels.ts';
+import { addPaperTrade, renderJournal, watchTrades } from './journal.ts';
+import { VERDICT, price, read, refreshWatchCalls, renderPlan, renderWatchlist, when } from './panels.ts';
 import { openPastTest, renderBacktest } from './pasttest.ts';
 import { renderPlanner } from './planner.ts';
 import { drawQuote } from './quote.ts';
@@ -37,7 +43,7 @@ import { renderSmc, updateSmc } from './smc.ts';
 import { RULES } from '../../shared/smc.ts';
 import { EXITS, EXIT_IDS } from '../../shared/signal.ts';
 import { suggestions } from './search.ts';
-import { chosenExit, current, market, press, save, state, stored } from './state.ts';
+import { chosenExit, chosenRule, costFor, current, market, press, save, state, stored } from './state.ts';
 import { stream } from './stream.ts';
 import { notify, toast } from './toast.ts';
 import { closeTrade, tradeEvents } from './trades.ts';
@@ -66,36 +72,115 @@ function notice(message: string, ...actions: HTMLElement[]) {
 
 // ---- Pages and views ----
 
-type Page = 'chart' | 'markets' | 'guide';
+/** Views that fill the window. All others are parts of the chart page. */
+const PAGES: Record<string, string> = { markets: 'explore', test: 'test-page', journal: 'journal-page', guide: 'guide' };
+/** What the address shows, so the Back button works and a page can be bookmarked. */
+const ROUTES: Record<string, string> = { chart: 'chart', watch: 'stocks', plan: 'signal', smc: 'smc', planner: 'planner', coach: 'ai', markets: 'markets', test: 'past-test', journal: 'practice', guide: 'learn', results: 'chart-past-test' };
+const TITLES: Record<string, string> = { markets: 'Markets', test: 'Past test', journal: 'Practice', guide: 'Learn' };
+const SIDE = ['plan', 'smc', 'planner', 'results', 'coach'];
 
-const openPage = (): Page => (!$('explore').hidden ? 'markets' : !$('guide').hidden ? 'guide' : 'chart');
+const openView = () => document.body.dataset.view ?? 'chart';
+/** The side tab last read, so coming back to the chart finds it open again. */
+let sideTab = 'plan';
 
-function showPage(page: Page) {
-  document.querySelector('main')!.hidden = page !== 'chart';
-  $('explore').hidden = page !== 'markets';
-  $('guide').hidden = page !== 'guide';
-  for (const b of document.querySelectorAll<HTMLElement>('.nav button')) {
-    if (b.dataset.page === page) b.setAttribute('aria-current', 'page');
-    else b.removeAttribute('aria-current');
-  }
-  if (page !== 'markets') return $('explore').replaceChildren();
-  renderMarkets(
-    () => decodeURIComponent(tradingViewUrl(state.symbol).split('symbol=')[1]),
-    (symbol) => { setView('chart'); void load(symbol); },
-  );
+/** Slides the marker of a bar to the chosen item. The first time it is simply put there. */
+function glide(bar: HTMLElement, item: HTMLElement | null | undefined) {
+  if (!item?.offsetWidth) return;
+  bar.style.setProperty('--x', `${item.offsetLeft}px`);
+  bar.style.setProperty('--w', `${item.offsetWidth}px`);
+  if (!bar.hasAttribute('data-ready')) requestAnimationFrame(() => bar.setAttribute('data-ready', ''));
 }
 
-/** A view is a side panel on a computer, or a full screen on a phone. Markets and the guide are whole pages. */
-function setView(view: string) {
-  press(document.querySelector<HTMLElement>('.dock')!, 'view', view);
-  if (view === 'markets' || view === 'guide') return showPage(view);
-  if (openPage() !== 'chart') showPage('chart');
+const markBars = () => {
+  const one = (bar: string, item: string) => glide(document.querySelector<HTMLElement>(bar)!, document.querySelector<HTMLElement>(`${bar} ${item}`));
+  one('.nav', '[aria-current]');
+  one('.tabs', '[aria-selected=true]');
+  one('.dock', '> :is([aria-current], [data-here])');
+};
+
+/** Pages run under the glass bars, so they must know how tall the bars are. Text size and screen size change that. */
+function watchBars() {
+  const measure = () => {
+    for (const [name, bar] of [['--bar', '.top'], ['--foot', '.dock']]) document.body.style.setProperty(name, `${document.querySelector<HTMLElement>(bar)!.offsetHeight}px`);
+    markBars();
+  };
+  const watch = new ResizeObserver(measure);
+  for (const bar of ['.top', '.dock', '.nav', '.tabs']) watch.observe(document.querySelector(bar)!);
+  measure();
+}
+
+/** The order of the buttons, so a page can come in from the side its button is on. */
+const ORDER = ['watch', 'chart', ...SIDE, 'markets', 'test', 'journal', 'guide'];
+
+/** Opens a page, a side tab, or on a phone one full screen. */
+function setView(view: string, address: 'push' | 'replace' | 'keep' = 'push') {
+  // A computer shows list, chart and side panel together, so "chart" means all three.
+  if (!onPhone() && (view === 'chart' || view === 'watch')) view = sideTab;
+  // A phone has no room beside the chart.
+  if (onPhone() && view === 'results') view = 'test';
+  if (SIDE.includes(view)) sideTab = view;
+  const page = PAGES[view];
+  const before = openView();
+  document.body.style.setProperty('--from', String(Math.sign(ORDER.indexOf(view) - ORDER.indexOf(before))));
   document.body.dataset.view = view;
-  const panel = view === 'chart' ? 'plan' : view;
+  document.querySelector('main')!.hidden = !!page;
+  for (const [name, id] of Object.entries(PAGES)) $(id).hidden = name !== view;
+  if (view !== 'markets') $('explore').replaceChildren();
+  else if (before !== 'markets' || !$('explore').childElementCount) {
+    renderMarkets(
+      () => decodeURIComponent(tradingViewUrl(state.symbol).split('symbol=')[1]),
+      (symbol) => { setView('chart'); void load(symbol); },
+    );
+  }
+
+  const mark = (b: HTMLElement, on: boolean) => (on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  for (const b of document.querySelectorAll<HTMLElement>('.nav button')) mark(b, b.dataset.view === (page ? view : 'chart'));
+  for (const b of document.querySelectorAll<HTMLElement>('.dock button')) mark(b, b.dataset.view === view);
+  $('more').toggleAttribute('data-here', !!$('more').querySelector('[aria-current]'));
+  const panel = SIDE.includes(view) ? view : sideTab;
   for (const b of document.querySelectorAll<HTMLElement>('.tabs button')) b.setAttribute('aria-selected', String(b.dataset.view === panel));
+  markBars();
+  document.title = TITLES[view] ? `${TITLES[view]}, Sangam` : 'Sangam: six timeframes, one decision';
+  const route = `#/${ROUTES[!page && !onPhone() && view === 'plan' ? 'chart' : view]}`;
+  if (address !== 'keep' && location.hash !== route) history[address === 'push' ? 'pushState' : 'replaceState'](null, '', route);
+
+  // A chart drawn while hidden had no width to fit itself to.
+  const seen = (v: string) => !PAGES[v] && (!onPhone() || v === 'chart');
+  if (seen(view) && !seen(before)) setTimeout(() => { if (document.querySelector('#charts .locate[aria-pressed=true]')) locate(); }, 60);
   if (view === 'watch') drawWatchlist();
   if (view === 'journal') void renderJournal();
-  if (view === 'test') openPastTest();
+  if (view === 'test' || view === 'results') {
+    // One Past test for both places, so filters and ticks are kept when it moves.
+    if (view === 'results') $('results').append($('test'));
+    else document.querySelector('#test-page .page-foot')!.before($('test'));
+    openPastTest();
+  }
+}
+
+/** Shows what the address asks for: at the start, and after Back or Forward. */
+function followAddress(address: 'replace' | 'keep' = 'keep') {
+  const name = location.hash.replace(/^#\/?/, '');
+  setView(Object.keys(ROUTES).find((view) => ROUTES[view] === name) ?? 'chart', address);
+}
+
+/** The stock list and the signal panel can be put away to give the chart the whole width. */
+function bindPanes() {
+  const away = new Set(stored<string[]>('away', innerWidth < 1200 ? ['list'] : []));
+  const apply = () => {
+    for (const name of ['list', 'side']) {
+      document.body.toggleAttribute(`data-no-${name}`, away.has(name));
+      $(`pane-${name}`).setAttribute('aria-pressed', String(!away.has(name)));
+    }
+  };
+  const turn = (name: string) => {
+    if (!away.delete(name)) away.add(name);
+    save('away', [...away]);
+    apply();
+  };
+  for (const name of ['list', 'side']) $(`pane-${name}`).addEventListener('click', () => turn(name));
+  // Asking for a side tab brings the panel back.
+  for (const b of document.querySelectorAll<HTMLElement>('[data-go]')) b.addEventListener('click', () => { if (SIDE.includes(b.dataset.go!) && away.has('side')) turn('side'); });
+  apply();
 }
 
 /** Our own chart, not TradingView's, as only ours can show the app's levels and trades. */
@@ -122,29 +207,35 @@ function viewFrame(tf: number) {
   state.tf = tf;
   state.layout = 'single';
   // On a computer the chart is already beside the tab being read.
-  if (onPhone()) setView('chart');
+  if (onPhone() || PAGES[openView()]) setView('chart');
   drawCharts();
   locate();
 }
 
 const onPhone = () => matchMedia('(max-width: 900px)').matches;
 
-/** On a phone a trade opens the chart screen; closing it returns to the list it came from. */
+/** A trade opens on the chart; closing it returns to the list it came from. */
 function bindTrades() {
   let from = '';
   tradeEvents.opened = () => {
     ownChart();
-    if (!onPhone() || document.body.dataset.view === 'chart') return;
-    from = document.body.dataset.view ?? '';
+    const view = openView();
+    if (!PAGES[view] && (!onPhone() || view === 'chart')) return;
+    // On a computer the list stays in sight beside the chart.
+    if (!onPhone()) {
+      if ($('pane-side').getAttribute('aria-pressed') === 'false') $('pane-side').click();
+      return setView('results');
+    }
+    from = view;
     setView('chart');
   };
   tradeEvents.closed = () => {
-    if (from && onPhone()) setView(from);
+    if (from) setView(from);
     from = '';
   };
 }
 
-/** The Past test tab for the open symbol. */
+/** The Past test page for the open symbol. */
 function drawPastTest() {
   if (!current.data) return;
   renderBacktest(current.data, { ruled: () => ruleChanged(), costed: () => ruleChanged(true), open: (symbol) => void load(symbol) });
@@ -185,7 +276,7 @@ function drawPlanner(marked?: Plan) {
   plannerLive = renderPlanner({
     data, analysis, live, marked,
     show: showPlan,
-    practice: (plan, qty) => said(addPaperTrade(data, plan, qty)),
+    practice: async (plan, qty) => said(await addPaperTrade(data, plan, qty)),
     prompt: (mine, out) => void coach.prompt('check', mine, out),
   });
   alerts.draw();
@@ -198,7 +289,7 @@ function drawSignal(quiet: boolean, fresh: boolean) {
   if (!data || !analysis || (quiet && panel.contains(document.activeElement))) return;
   const opened = [...panel.querySelectorAll('details')].map((d) => d.open);
   renderPlan(data, analysis, live,
-    (qty) => said(addPaperTrade(data, analysis.plan!, qty)),
+    async (qty) => said(await addPaperTrade(data, analysis.plan!, qty)),
     (out) => void coach.prompt('plan', '', out),
     (button, out) => void coach.plan(button, out),
     viewFrame);
@@ -223,7 +314,7 @@ function drawSmc() {
   renderSmc({
     show: showPlan,
     view: viewFrame,
-    practice: (plan, qty) => said(addPaperTrade(current.data!, plan, qty)),
+    practice: async (plan, qty) => said(await addPaperTrade(current.data!, plan, qty)),
     changed: () => ruleChanged(),
   });
 }
@@ -272,18 +363,21 @@ async function load(symbol = state.symbol, quiet = false) {
   syncClock();
   $<HTMLInputElement>('symbol').value = symbol;
   if (!quiet) notice('');
+  showMood('busy');
   if (switching) clearScreen(symbol);
 
   try {
-    const data = await getCandles(symbol, state.source);
+    const kept = switching && !quiet ? recentCandles(symbol, state.source) : null;
+    const data = kept ?? await getCandles(symbol, state.source);
     if (quiet && current.compared) current.compared = await getCandles(current.compared.symbol, state.source).catch(() => current.compared);
     if (id !== request) return;
     const fresh = !current.data;
     const { analysis, state: live } = read(data);
     Object.assign(current, { data, analysis, live });
     save('symbol', symbol);
-    stream(() => current.data, () => current.replay !== null, (next) => { drawQuote(next); tickCharts(next); });
+    stream(() => current.data, () => current.replay !== null, (next) => { drawQuote(next); tickCharts(next); showMood(moodNow(), true); });
     announceSetup(quiet);
+    reportLoad(data, quiet);
     // A background refresh must not remove the "did you mean" buttons.
     if (!(quiet && $('notice').querySelector('button'))) notice(data.source === 'demo' ? 'Demo data: these prices are made up.' : '');
     drawSummary();
@@ -300,13 +394,31 @@ async function load(symbol = state.symbol, quiet = false) {
     }
     // The list is always on screen on a desktop; redrawing on every refresh would make it flicker.
     if (switching || document.body.dataset.view === 'watch') drawWatchlist();
-    if (document.body.dataset.view === 'journal') void renderJournal();
+    if (openView() === 'journal') void renderJournal(true);
+    // Shown at once from what the list had; now get the newest.
+    if (kept) setTimeout(() => { if (id === request) void load(symbol, true); }, 400);
   } catch (error) {
     if (id !== request) return;
+    showMood('old');
+    note(`${shortName(symbol)}: ${(error as Error).message}`, 'down');
     if (current.data) return keepOldPrices((error as Error).message);
     $('charts').replaceChildren();
     notice((error as Error).message);
   }
+}
+
+const moodNow = () => (current.live === 'live' ? 'live' : current.live === 'closed' ? 'closed' : 'old');
+let lastRead = '';
+
+/** One line for each look at the market: the price, and the answer when it changes. */
+function reportLoad(data: NonNullable<typeof current.data>, quiet: boolean) {
+  const { analysis, live } = current;
+  showMood(moodNow(), true);
+  const name = shortName(data.symbol);
+  note(`${quiet ? 'Checked' : 'Opened'} ${name} at ${price(data.five.at(-1)?.close ?? NaN)}`);
+  const answer = live === 'live' ? (analysis!.side ? VERDICT[analysis!.side] : 'Wait') : 'Market not live';
+  if (`${name} ${answer}` !== lastRead) note(`${name}: ${answer}. ${analysis!.reason}`, live === 'live' && analysis!.side ? (analysis!.side === 'long' ? 'up' : 'down') : '');
+  lastRead = `${name} ${answer}`;
 }
 
 /** A failed refresh must say so, and old prices must not go on showing a Buy or Sell call as current. */
@@ -328,7 +440,8 @@ let finding = '';
 /** Search without disturbing the chart on screen until something is really found. */
 async function find(text: string) {
   if (!text || text === finding) return;
-  if (openPage() !== 'chart') setView('chart');
+  // Past test can follow the search; the other pages have nothing to show for a symbol.
+  if (PAGES[openView()] && openView() !== 'test') setView('chart');
   finding = text;
   try {
     notice('');
@@ -359,7 +472,7 @@ async function find(text: string) {
 function redrawColours() {
   drawTradingView(tradingViewOn, state.symbol);
   drawCharts();
-  if (openPage() === 'markets') showPage('markets');
+  if (openView() === 'markets') { $('explore').replaceChildren(); setView('markets', 'keep'); }
   drawPastTest();
 }
 
@@ -381,7 +494,6 @@ function bindHeader() {
   for (const b of $('markets').querySelectorAll('button')) {
     b.addEventListener('click', () => {
       const chosen = b.dataset.market as MarketId;
-      if (openPage() !== 'chart') setView('chart');
       if (chosen !== market()) void load(state.watch[chosen][0] ?? DEFAULT_SYMBOLS[chosen][0]);
     });
   }
@@ -431,10 +543,16 @@ function bindHeader() {
 }
 
 function bindPages() {
-  for (const b of document.querySelectorAll<HTMLElement>('.nav button')) b.addEventListener('click', () => setView(b.dataset.page!));
-  for (const b of document.querySelectorAll<HTMLElement>('.tabs button, .dock button, [data-go]')) {
+  for (const b of document.querySelectorAll<HTMLElement>('.nav button, .tabs button, .dock button, [data-go]')) {
     b.addEventListener('click', () => setView(b.dataset.view ?? b.dataset.go!));
   }
+  // One choice is all these menus are for, so they close after it.
+  for (const menu of [$<HTMLDetailsElement>('more'), $<HTMLDetailsElement>('viewmenu')]) {
+    for (const b of menu.querySelectorAll('button')) b.addEventListener('click', () => (menu.open = false));
+  }
+  addEventListener('popstate', () => followAddress());
+  // Turning a phone or resizing the window can swap the layout under an open view.
+  matchMedia('(max-width: 900px)').addEventListener('change', () => setView(openView(), 'replace'));
   // Arrow keys move along the tabs, as screen readers announce.
   const tabs = [...document.querySelectorAll<HTMLElement>('.tabs button')];
   for (const [i, tab] of tabs.entries()) {
@@ -446,7 +564,6 @@ function bindPages() {
       next.click();
     });
   }
-  $('help').addEventListener('click', () => setView('guide'));
   // The guide's table of contents scrolls instead of changing the address, which may hold the access key.
   for (const b of document.querySelectorAll<HTMLElement>('[data-scroll]')) {
     b.addEventListener('click', () => $(b.dataset.scroll!).scrollIntoView());
@@ -477,21 +594,9 @@ function bindIndicators() {
 
 /** Everything the AI is told about the chart on screen. */
 function chartSummary() {
-  const { data, analysis } = current;
+  const { data, analysis, live } = current;
   if (!data || !analysis) return '';
-  const frames = analysis.frames.map((f) => `${f.label}: score ${f.reading ? Math.round(f.reading.score) : 'n/a'}, RSI ${f.reading ? f.reading.rsi.toFixed(0) : 'n/a'}`).join('\n');
-  const whatIf = scenarios(analysis, 100000, 1, 1, chosenExit()).map((s) => `${s.side} at ${s.entry.toFixed(2)}, stop ${s.stop.toFixed(2)}, final target ${s.target2.toFixed(2)}${s.withTrend ? '' : ' (against or without the trend)'}`).join('; ');
-  return [
-    `Symbol ${data.symbol} (${MARKETS[data.market].label}), source ${data.source}`,
-    `Price ${analysis.price}`,
-    `Support ${analysis.support}, resistance ${analysis.resistance}`,
-    frames,
-    `Higher timeframes: ${analysis.bias.state}, allowed direction ${analysis.bias.side ?? 'none'}`,
-    `Rule verdict: ${analysis.side ?? 'wait'}${analysis.rule ? ` from ${RULES[analysis.rule].name}` : ''} (${analysis.reason})`,
-    ...analysis.waiting.map((w) => `Waiting for: ${w.text}`),
-    ...(analysis.plan ? [`Rule plan: ${JSON.stringify(analysis.plan)} (${EXITS[chosenExit()].steps.join(' ')})`] : []),
-    `What-if levels (not back-tested): ${whatIf}`,
-  ].join('\n');
+  return summary(data, analysis, { rule: chosenRule(), exit: chosenExit(), costPct: costFor(data.market), live, now: asOfTime(Math.floor(Date.now() / 1000), data.quoteTime) });
 }
 
 /** Turns off price sources this PC has no keys for. */
@@ -528,15 +633,18 @@ function askForKey(reason: string) {
 function welcome() {
   if (stored('welcomed', false)) return;
   save('welcomed', true);
-  toast('Welcome! New here? Press "?" at the top for a 2-minute guide.');
+  toast('Welcome! New here? Open Learn for a 2-minute guide.');
 }
 
 function start() {
-  createIcons({ icons: { AlignJustify, ArrowUpRight, Bell, Camera, ChartCandlestick, CircleQuestionMark, Crosshair, Eye, Globe, LayoutGrid, List, Magnet, Maximize, Minus, NotebookPen, PencilRuler, Play, Redo2, RefreshCw, Rewind, Ruler, Search, SeparatorVertical, Settings, SkipForward, SlidersHorizontal, Sparkles, SquareDashed, Target, Trash2, TrendingUp, Type, Undo2, X } });
+  createIcons({ icons: { AlignJustify, ArrowUpRight, Bell, BookOpen, Camera, ChartCandlestick, Crosshair, Ellipsis, Eye, Globe, History, Layers, LayoutGrid, List, Magnet, Maximize, Minus, NotebookPen, PanelLeft, PanelRight, PencilRuler, Play, Redo2, RefreshCw, Rewind, Ruler, Search, SeparatorVertical, RotateCcw, Settings, SkipForward, SlidersHorizontal, Sparkles, SquareDashed, Target, Trash2, TrendingUp, Type, Undo2, X } });
 
   bindDisplay(redrawColours);
+  bindActivity();
   bindHeader();
   bindPages();
+  bindPanes();
+  watchBars();
   bindTrades();
   bindIndicators();
   syncCallBar = bindCallBar(ruleChanged);
@@ -547,9 +655,9 @@ function start() {
     openPlanner: (plan) => { current.preview = plan; drawPlanner(plan); setView('planner'); drawCharts(); },
     askAi: (picture) => { coach.attach(picture); setView('coach'); },
   });
-  coach = setupCoach(chartSummary, () => current.analysis?.price ?? NaN);
+  coach = setupCoach(chartSummary, () => current.data && current.analysis && { last: current.data.five.at(-1)?.close ?? NaN, side: current.analysis.side, live: current.live === 'live' });
 
-  setView('chart');
+  followAddress('replace');
   drawCharts();
   welcome();
 
@@ -560,15 +668,19 @@ function start() {
     // Catch alerts that were crossed while the app was closed.
     void alerts.check();
     // Record finished paper trades before their price history ages out.
-    void settleAll();
+    void watchTrades();
   }).catch((e: Error & { status?: number }) => (e.status === 401 ? askForKey(e.message) : notice(e.message)));
 
-  startLive(() => void load(state.symbol, true));
+  startLive(() => void load(state.symbol, true), () => showMood(moodNow(), true));
   // Coming back to the tab should not show old prices while waiting for the next refresh.
   document.addEventListener('visibilitychange', () => { if (!document.hidden && current.data) void load(state.symbol, true); });
   // A full refresh once a minute keeps indicators and signals right.
   setInterval(() => {
-    if (!document.hidden) void load(state.symbol, true);
+    if (!document.hidden) {
+      void load(state.symbol, true);
+      refreshWatchCalls();
+    }
+    void watchTrades();
     // Alerts are checked even when the tab is in the background.
     void alerts.check();
   }, 60_000);

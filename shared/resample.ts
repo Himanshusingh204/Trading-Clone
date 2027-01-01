@@ -5,12 +5,12 @@ import type { Candle, MarketId } from './types.ts';
 export function resample(bars: Candle[], tf: number, market: MarketId): Candle[] {
   const { open, close } = MARKETS[market];
   const out: Candle[] = [];
-  let lastKey = '';
+  let lastKey = -1;
   for (const b of bars) {
     const { day, minute } = localClock(b.time, market);
     if (minute < open || minute >= close) continue;
     const slot = Math.floor((minute - open) / tf);
-    const key = `${day}:${slot}`;
+    const key = day * 1440 + slot;
     const cur = out[out.length - 1];
     if (key === lastKey && cur) {
       cur.high = Math.max(cur.high, b.high);

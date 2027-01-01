@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { freshness, asOfTime } from '../shared/freshness.ts';
-import { settle, journalStats, stopForToday, type PaperTrade } from '../shared/journal.ts';
+import { habits, settle, journalStats, type PaperTrade } from '../shared/journal.ts';
 import type { Candle } from '../shared/types.ts';
 
 /** Monday 2026-03-02 09:15 IST */
@@ -18,6 +18,7 @@ const trade: PaperTrade = {
 test('a bar is live only in session with a recent quote', () => {
   const bars = [at(0, 1, 1, 1, 1)];
   assert.equal(freshness(bars, 'IN', OPEN + 600), 'live');
+  assert.equal(freshness(bars, 'IN', OPEN + 25 * 60), 'stale', 'more than one 15m candle old');
   assert.equal(freshness(bars, 'IN', OPEN + 3 * 3600), 'stale');
   assert.equal(freshness(bars, 'IN', OPEN + 12 * 3600), 'closed');
   assert.equal(freshness(bars, 'IN', OPEN + 5 * 86400), 'closed'); // Saturday
@@ -77,7 +78,12 @@ test('stats and the daily loss stop', () => {
   assert.equal(stats.closed, 2);
   assert.equal(stats.winRate, 0);
   assert.equal(stats.totalR, -2);
-  assert.equal(stopForToday([lose], 'IN', OPEN + 900), false);
-  assert.equal(stopForToday([lose, lose], 'IN', OPEN + 900), true);
-  assert.equal(stopForToday([lose, lose], 'IN', OPEN + 86400), false);
+  assert.equal(stats.margin.toFixed(1), '2.2');
+});
+
+test('habits count reviewed trades and what each mistake cost', () => {
+  const done = { ...trade, status: 'closed' as const, entry: 100, exit: 98, exitTime: OPEN, pct: -2, r: -1 };
+  const h = habits([done, { ...done, followed: true }, { ...done, followed: false, mistake: 'big', r: -2 }, { ...done, followed: false, mistake: 'big' }]);
+  assert.deepEqual([h.toReview, h.reviewed, h.followed], [1, 3, 1]);
+  assert.deepEqual(h.mistakes, [{ id: 'big', count: 2, r: -3 }]);
 });

@@ -19,12 +19,16 @@ function origin(d: SymbolData) {
   return `${from}${closing}${at ? `, ${when(at, d.market)}` : ''}`;
 }
 
+let shown: { symbol: string; last: number } | null = null;
+
 export function drawQuote(data: SymbolData | null) {
   if (!data) return $('quote').replaceChildren();
   const q = analyzeDayChange(data);
+  const moved = shown?.symbol === data.symbol && q.last !== shown.last ? (q.last > shown.last ? 'rose' : 'fell') : undefined;
+  shown = { symbol: data.symbol, last: q.last };
   $('quote').replaceChildren(
     h('small', {}, data.name),
-    h('b', {}, `${MARKETS[data.market].currency}${price(q.last)}`),
+    h('b', { class: moved }, `${MARKETS[data.market].currency}${price(q.last)}`),
     h('span', { class: tone(q.diff) }, `${signed(q.diff)} (${signed(q.pct, '%')}) ${data.name.endsWith('(Binance)') ? 'in 24 hours' : 'since the last close'}`),
     h('span', { class: 'origin' }, origin(data)),
   );

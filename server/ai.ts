@@ -1,7 +1,8 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { COACH_SCHEMA, COACH_SYSTEM, LANGUAGES, coachPrompt, parseReport, type CoachReport } from '../shared/coach.ts';
+import { askFor } from '../shared/prompt.ts';
 import { UserError } from './providers.ts';
-import { claudeCli, hasClaudeCli } from './claude-cli.ts';
+import { aiEffort, claudeCli, hasClaudeCli } from './claude-cli.ts';
 
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] as const;
 type ImageType = (typeof IMAGE_TYPES)[number];
@@ -9,6 +10,7 @@ type ImageType = (typeof IMAGE_TYPES)[number];
 export interface CoachRequest {
   image?: { type: string; data: string };
   note?: string;
+  question?: string;
   context?: string;
   language?: string;
 }
@@ -78,14 +80,14 @@ async function ollama({ image, prompt }: Ask, env: Env): Promise<string> {
 export async function coach(req: CoachRequest, env: Env = process.env): Promise<CoachReport> {
   const { image } = req;
   const note = String(req.note ?? '').slice(0, 2000);
-  const context = String(req.context ?? '').slice(0, 4000);
+  const context = String(req.context ?? '').slice(0, 8000);
   const language = LANGUAGES.find((l) => l === req.language) ?? 'English';
   if (!image && !context) throw new UserError('Add a chart image or load a symbol first.');
   if (image && (!IMAGE_TYPES.includes(image.type as ImageType) || !/^[A-Za-z0-9+/=]+$/.test(image.data))) {
     throw new UserError('Use a PNG, JPEG, WebP or GIF image.');
   }
 
-  const ask: Ask = { image, prompt: coachPrompt(note, context, language) };
+  const ask: Ask = { image, prompt: coachPrompt(askFor(req.question), note, context, language) };
   const provider = aiProvider(env);
   const answer = provider === 'claude-cli' ? await claudeCli(ask.prompt, ask.image, env.AI_MODEL) : provider === 'gemini' ? await gemini(ask, env) : provider === 'ollama' ? await ollama(ask, env) : await claude(ask, env);
   try {
@@ -110,7 +112,7 @@ async function claude({ image, prompt }: Ask, env: Env): Promise<string> {
       max_tokens: 16000,
       system: COACH_SYSTEM,
       messages: [{ role: 'user', content }],
-      output_config: { effort: 'medium', format: { type: 'json_schema', schema: COACH_SCHEMA } },
+      output_config: { effort: aiEffort(env.AI_EFFORT), format: { type: 'json_schema', schema: COACH_SCHEMA } },
       // If a safety check declines, the API retries on a fallback model in the same call.
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',

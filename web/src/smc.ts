@@ -16,7 +16,7 @@ import { tradeList } from './trades.ts';
 
 export interface SmcActions {
   show: (plan: Plan) => void;
-  practice: (plan: Plan, qty: number) => string;
+  practice: (plan: Plan, qty: number) => Promise<string>;
   /** Opens the chart on a timeframe. */
   view: (tf: number) => void;
   /** Another rule was picked here. */
@@ -65,7 +65,7 @@ export function updateSmc() {
       levels(p),
       h('p', {}, quantityText(data.market, size, p.half)),
       button('Show lines on chart', () => show(p)),
-      ...(size.qty ? [button('Practice this trade', () => (said.textContent = practice(p, size.qty)), 'primary')] : []),
+      ...(size.qty ? [button('Practice this trade', () => void practice(p, size.qty).then((text) => (said.textContent = text)), 'primary')] : []),
       said,
     );
     return;

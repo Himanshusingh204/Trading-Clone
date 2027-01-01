@@ -61,7 +61,7 @@ try {
   for (const [width, mobile] of [[1366, false], [390, true]]) {
     await send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile });
     await send('Page.navigate', { url });
-    await until('first price', `$('#quote b') && $('#charts canvas') && $('#plan .card')`);
+    await until('first price', `$('#quote b') && $('#charts canvas') && $('#plan .verdict')`);
     assert.equal(await run('return document.documentElement.scrollWidth - innerWidth;'), 0, `sideways scroll at ${width}px`);
   }
   await send('Emulation.setDeviceMetricsOverride', { width: 1366, height: 800, deviceScaleFactor: 1, mobile: false });
@@ -127,8 +127,8 @@ try {
   await click('#compare');
   await click('#replay');
   await until('replay bar', `!$('#player').hidden`);
-  assert.equal(await run(`return getComputedStyle($('.headline')).visibility;`), 'hidden', 'replay must hide the live price');
-  assert.equal(await run(`return [...document.querySelectorAll('.trades')].every((t) => getComputedStyle(t).visibility === 'hidden') && $('#tradebar').hidden;`), true, 'replay must hide how trades ended');
+  assert.equal(await run(`return getComputedStyle($('#quote')).visibility;`), 'hidden', 'replay must hide the live price');
+  assert.equal(await run(`return [...document.querySelectorAll('.side .trades')].every((t) => getComputedStyle(t).visibility === 'hidden') && $('#tradebar').hidden;`), true, 'replay must hide how trades ended');
   await click('#stop-replay');
   await click('#tvmode');
   await until('TradingView mode', `$('.stage.tv-on')`);
@@ -155,7 +155,7 @@ try {
   await click('.tabs [data-view=planner]');
   await until('what-if cards', `document.querySelectorAll('.scenario').length === 2`);
   await run(`document.querySelectorAll('.checks input').forEach((b) => b.click());`);
-  await click('.tabs [data-view=test]');
+  await click('.nav [data-view=test]');
   // Opening the tab is enough; no button has to be pressed first.
   await until('past test result', `$('#test .skipped')`);
   await run(`const pick = $('#exit'); pick.value = 'full'; pick.dispatchEvent(new Event('change')); pick.value = 'half'; pick.dispatchEvent(new Event('change'));`);
@@ -163,6 +163,7 @@ try {
   await run(`[...document.querySelectorAll('#test button')].find((b) => b.textContent === 'Test this list').click();`);
   await until('whole list result', `$('#test').textContent.includes('Symbols that made money') && $('#test .exits')`);
   // A coin trades all day, so its test always holds trades to open, step through and close.
+  await run(`localStorage.setItem('cost:GL', '0.05');`);
   await click('[data-market=GL]');
   await until('coin trades', `$('#quote').textContent.includes('Binance') && document.querySelectorAll('#test .trade-row').length > 1`);
   assert.match(await run(`return $('#test .trade-row').textContent;`), /Entry.*Exit.*Stop \/ target.*Why it (bought|sold).*Why the stop was there.*How it ended/);
@@ -199,12 +200,35 @@ try {
   assert.equal(await run(`return $('#tradebar').hidden;`), true);
   await click('[data-market=IN]');
   await until('India again', `$('#quote').textContent.includes('NIFTY')`);
-  await click('.tabs [data-view=journal]');
+  // A trade opens with its list still beside the chart; the full page and the tab are the same test.
+  assert.equal(await run(`return document.body.dataset.view + !!$('#results #test') + !!$('.side').offsetWidth;`), 'resultstruetrue');
+  await click('.nav [data-view=test]');
+  assert.equal(await run(`return !!$('#test-page #test .skipped');`), true);
+  // The live light and its list say what happened.
+  await click('#live');
+  await until('activity list', `/Opened|Checked/.test($('#happened').textContent)`);
+  assert.match(await run(`return $('#live').textContent;`), /Live|Market closed|Prices are old|Updating/);
+  await click('#live');
+  await click('.nav [data-view=journal]');
   await until('practice page', `$('#journal').textContent.includes('Back up')`);
-  await click('.nav [data-page=markets]');
+  assert.equal(await run(`return document.querySelectorAll('#journal .limits > div').length;`), 4, 'the four risk limits');
+  await until('long test', `$('#journal').textContent.includes('The long test')`);
+  // Back, Forward and a bookmarked address all lead to the right page.
+  assert.equal(await run('return location.hash;'), '#/practice');
+  await run('history.back();');
+  await until('Back returns to the past test', `!$('#test-page').hidden && $('#journal-page').hidden`);
+  await run('history.forward();');
+  await until('Forward returns to practice', `!$('#journal-page').hidden`);
+  await click('.nav [data-view=markets]');
   await until('market boards', `document.querySelectorAll('.board-row').length > 10`);
-  await click('.nav [data-page=chart]');
-  await click('#help');
+  await click('.nav [data-view=chart]');
+  // The list and the panel can be put away and come back.
+  await run(`if ($('#pane-side').getAttribute('aria-pressed') === 'false') $('#pane-side').click();`);
+  await click('#pane-side');
+  assert.equal(await run(`return $('.side').offsetWidth;`), 0);
+  await click('#pane-side');
+  assert.ok(await run(`return $('.side').offsetWidth > 250;`));
+  await click('.nav [data-view=guide]');
   await until('guide page', `!$('#guide').hidden && $('main').hidden`);
   await click('[data-scroll=g-words]');
   await until('guide scrolls to a section', `$('#guide').scrollTop > 200`);
@@ -215,7 +239,7 @@ try {
   const backup = join(profile, 'backup.json');
   const alert = { id: '1', symbol: '^NSEI', price: 1, above: true };
   await writeFile(backup, makeBackup([['alerts', JSON.stringify([alert])]]));
-  await click('.tabs [data-view=journal]');
+  await click('.nav [data-view=journal]');
   await until('restore button', `$('#journal input[type=file]')`);
   await run('window.confirm = () => true;');
   const { root } = await send('DOM.getDocument', { depth: -1 });
@@ -224,8 +248,8 @@ try {
   await until('alert restored and fired', `$('#notice')?.textContent.includes('reached')`);
 
   // With no network, the old prices stay on screen and are labelled as old.
-  await click('.nav [data-page=chart]');
-  await until('prices back', `$('#quote b') && $('#plan .card')`);
+  await click('.nav [data-view=chart]');
+  await until('prices back', `$('#quote b') && $('#plan .verdict')`);
   await send('Network.enable');
   await send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
   await click('#refresh');

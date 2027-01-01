@@ -24,29 +24,32 @@ export const lotStep = (market: MarketId) => (market === 'GL' ? 0.0001 : 1);
 export const marketOf = (symbol: string): MarketId =>
   /-USD$|=F$/i.test(symbol) ? 'GL' : /\.(NS|BO)$/i.test(symbol) || /^\^(NSE|BSE|CNX)/i.test(symbol) ? 'IN' : 'US';
 
-const formatters = new Map<string, Intl.DateTimeFormat>();
-const offsets = new Map<string, number>();
+const newYork = new Intl.DateTimeFormat('en-US', {
+  timeZone: MARKETS.US.timezone, hourCycle: 'h23',
+  year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
+});
+const hours = new Map<number, number>();
+
+/** Asking the browser for a time zone is slow, so each answer is kept. */
+function newYorkAt(hour: number): number {
+  let offset = hours.get(hour);
+  if (offset === undefined) {
+    const p: Record<string, number> = {};
+    for (const part of newYork.formatToParts(hour * 3600_000)) p[part.type] = Number(part.value);
+    offset = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) / 1000 - hour * 3600;
+    hours.set(hour, offset);
+  }
+  return offset;
+}
 
 /** Seconds to add to UTC to get exchange wall-clock time (handles US daylight saving). */
 export function tzOffset(time: number, market: MarketId): number {
-  const zone = MARKETS[market].timezone;
-  const key = `${zone}:${Math.floor(time / 3600)}`;
-  let offset = offsets.get(key);
-  if (offset === undefined) {
-    let f = formatters.get(zone);
-    if (!f) {
-      f = new Intl.DateTimeFormat('en-US', {
-        timeZone: zone, hourCycle: 'h23',
-        year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
-      });
-      formatters.set(zone, f);
-    }
-    const p: Record<string, number> = {};
-    for (const part of f.formatToParts(time * 1000)) p[part.type] = Number(part.value);
-    offset = Math.round((Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) / 1000 - time) / 60) * 60;
-    offsets.set(key, offset);
-  }
-  return offset;
+  // India and UTC never change their clocks.
+  if (market !== 'US') return market === 'IN' ? 19800 : 0;
+  const day = Math.floor(time / 86400) * 24;
+  const offset = newYorkAt(day);
+  // The same at both ends of the day means no change inside it, so one answer serves every candle.
+  return offset === newYorkAt(day + 24) ? offset : newYorkAt(Math.floor(time / 3600));
 }
 
 /** Local day number and minute of day at the exchange. */

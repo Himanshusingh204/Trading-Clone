@@ -9,7 +9,7 @@ import { searchSymbols } from '../server/providers.ts';
 
 const report = {
   verdict: 'wait', confidence: 'low', summary: 's', observations: [], bull_case: [], bear_case: [],
-  entry: '', stop: '', targets: [], invalidation: 'i', do: ['a'], dont: ['b'], risk_note: 'r',
+  entry: '', stop: '', targets: [], invalidation: 'i', do: ['a'], dont: ['b'], risk_note: 'r', wait_for: ['w'], lesson: 'l',
 };
 
 test('common Indian index names find the index', () => {

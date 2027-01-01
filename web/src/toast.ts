@@ -1,13 +1,16 @@
+import { note } from './activity.ts';
 import { $, h } from './dom.ts';
 
 /** A short message that leaves on its own. `undo` adds a button that takes the change back. */
 export function toast(message: string, undo?: () => void) {
+  note(message);
+  const leave = () => { box.classList.add('leaving'); setTimeout(() => box.remove(), 180); };
   const box = h('div', { class: 'toast' }, h('span', {}, message));
-  if (undo) box.append(h('button', { type: 'button', class: 'undo', onclick: () => { undo(); box.remove(); } }, 'Undo'));
-  box.append(h('button', { type: 'button', 'aria-label': 'Close message', onclick: () => box.remove() }, '✕'));
+  if (undo) box.append(h('button', { type: 'button', class: 'undo', onclick: () => { undo(); leave(); } }, 'Undo'));
+  box.append(h('button', { type: 'button', 'aria-label': 'Close message', onclick: leave }, '✕'));
   $('toasts').append(box);
   while ($('toasts').children.length > 3) $('toasts').firstElementChild!.remove();
-  setTimeout(() => box.remove(), 6000);
+  setTimeout(leave, 6000);
 }
 
 /** System notification. Android only allows it through a service worker; needs localhost or HTTPS. */

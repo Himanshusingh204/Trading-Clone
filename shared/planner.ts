@@ -1,13 +1,19 @@
 import { MIN_MOVEMENT, TREND_SCORE } from './bias.ts';
 import { LOOKBACK, STRETCHED } from './reversal.ts';
-import { EXITS, FINAL_R, makePlan, type Analysis, type ExitId } from './signal.ts';
+import { EXITS, FINAL_R, MAX_COST_SHARE, makePlan, type Analysis, type ExitId } from './signal.ts';
 import { sizePosition, type Plan } from './strategy.ts';
 import type { Side } from './types.ts';
 
-export interface PlanInput { entry: number; stop: number; target: number; capital: number; riskPct: number; step?: number }
+export interface PlanInput { entry: number; stop: number; target: number; capital: number; riskPct: number; step?: number; costPct?: number }
+
+/** The signal refuses trades whose fees are too large for their stop; other plans get the same check. */
+export function feeWarning(entry: number, stop: number, costPct: number): string {
+  const share = ((costPct / 100) * entry) / Math.abs(entry - stop);
+  return share > MAX_COST_SHARE ? `Fees would take about ${Math.round(share * 100)}% of what you risk. The stop is too close: better to skip.` : '';
+}
 
 /** Checks a plan the user wrote themselves, before any money or practice trade goes on it. */
-export function reviewPlan({ entry, stop, target, capital, riskPct, step }: PlanInput) {
+export function reviewPlan({ entry, stop, target, capital, riskPct, step, costPct = 0 }: PlanInput) {
   const side: Side | null = stop < entry && target > entry ? 'long' : stop > entry && target < entry ? 'short' : null;
   if (!side || !(entry > 0)) {
     return { side: null, reward: 0, breakEven: 0, qty: 0, cost: 0, loss: 0, profit: 0, warnings: ['Stop and target must be on opposite sides of the entry.'] };
@@ -18,6 +24,8 @@ export function reviewPlan({ entry, stop, target, capital, riskPct, step }: Plan
   // Prices are typed to two decimals, so allow for that rounding.
   if (reward < FINAL_R - 0.02) warnings.push(`The target is less than ${FINAL_R} times the risk (1:${FINAL_R}). Move the target further or skip this trade.`);
   if (riskPct > 2) warnings.push('Risking more than 2% on one trade can empty an account quickly.');
+  const fees = feeWarning(entry, stop, costPct);
+  if (fees) warnings.push(fees);
   if (!qty) warnings.push('This capital and risk are too small for one share.');
   // Share of such trades that must win just to end level, before costs.
   const breakEven = 100 / (1 + reward);
@@ -64,9 +72,18 @@ export const halfOf = (qty: number, step = 1): number => Math.floor(qty / 2 / st
 
 const firstNumber = (text: string) => Number(/\d+(\.\d+)?/.exec(text.replace(/,/g, ''))?.[0] ?? NaN);
 
-/** An AI can invent prices. Compare its plan with the real last price before anyone trusts it. */
-export function checkAiPlan(plan: { verdict: string; entry: string; stop: string; targets: string[] }, last: number): string[] {
+/** What the app itself says at the moment the AI is asked. */
+export interface Known { last: number; side: Side | null; live: boolean }
+
+/** An AI can invent prices or be talked into a trade. Its plan is held against the real price and the app's own rules. */
+export function checkAiPlan(plan: { verdict: string; entry: string; stop: string; targets: string[] }, { last, side, live }: Known): string[] {
   if (plan.verdict === 'wait') return [];
+  if (!live) return ['The market is not live now, so this cannot be entered. Treat it as something to watch next session.'];
+  const ahead = side === plan.verdict ? [] : [side ? 'The AI says the opposite of the app\'s rules. Do not trade when they disagree.' : 'The app\'s rules say Wait, so the AI is going further than anything that was tested. Waiting is safer.'];
+  return [...ahead, ...checkPrices(plan, last)];
+}
+
+function checkPrices(plan: { verdict: string; entry: string; stop: string; targets: string[] }, last: number): string[] {
   const entry = firstNumber(plan.entry);
   const stop = firstNumber(plan.stop);
   const targets = plan.targets.map(firstNumber).filter((v) => v > 0);

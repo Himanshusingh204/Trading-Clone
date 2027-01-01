@@ -6,14 +6,16 @@ import { buildFrames } from '../../shared/strategy.ts';
 import { MARKETS, lotStep, money, tzOffset } from '../../shared/markets.ts';
 import { asOfTime, freshness, type Freshness } from '../../shared/freshness.ts';
 import { sizePosition, type Plan } from '../../shared/strategy.ts';
-import { EXITS, analyze, backtest, type Analysis } from '../../shared/signal.ts';
+import { EXITS, analyze, backtest, unlessLate, type Analysis } from '../../shared/signal.ts';
 import { RULES } from '../../shared/smc.ts';
 import type { MarketId, SymbolData } from '../../shared/types.ts';
 import { shortName } from '../../shared/symbols.ts';
 import { tradingViewUrl } from '../../shared/links.ts';
 import { LISTS } from '../../shared/universe.ts';
-import { getCandles, getQuotes } from './api.ts';
+import { getCandles, recentCandles, getQuotes } from './api.ts';
+import { note } from './activity.ts';
 import { clockShift } from './clock.ts';
+import { confluence } from './confluence.ts';
 import { $, h, icon } from './dom.ts';
 import { toast } from './toast.ts';
 import { capitalFor, chosenExit, chosenRule, costFor, riskPct as savedRisk } from './state.ts';
@@ -31,7 +33,8 @@ export const NOT_LIVE = { closed: 'Market closed', stale: 'Data is old' } as con
 /** The verdict for one symbol, using only candles the provider has really finished. */
 export function read(data: SymbolData) {
   const now = Math.floor(Date.now() / 1000);
-  return { analysis: analyze(data, data.market, asOfTime(now, data.quoteTime), { rule: chosenRule(), exit: chosenExit(), costPct: costFor(data.market) }), state: freshness(data.five, data.market, now) };
+  const analysis = analyze(data, data.market, asOfTime(now, data.quoteTime), { rule: chosenRule(), exit: chosenExit(), costPct: costFor(data.market) });
+  return { analysis: unlessLate(analysis, data.five.at(-1)?.close ?? NaN), state: freshness(data.five, data.market, now) };
 }
 
 /** Entry, stop and both targets, worded the same on every page. */
@@ -55,7 +58,7 @@ export function quantityText(market: MarketId, { qty, cost, risk }: ReturnType<t
 }
 
 /** `onPaper` returns a message explaining what happened. `onView` opens the chart on a timeframe. */
-export function renderPlan(data: SymbolData, a: Analysis, state: Freshness, onPaper: (qty: number) => string, onPrompt: (out: HTMLElement) => void, onAiPlan: (button: HTMLButtonElement, out: HTMLElement) => void, onView: (tf: number) => void) {
+export function renderPlan(data: SymbolData, a: Analysis, state: Freshness, onPaper: (qty: number) => Promise<string>, onPrompt: (out: HTMLElement) => void, onAiPlan: (button: HTMLButtonElement, out: HTMLElement) => void, onView: (tf: number) => void) {
   const { currency } = MARKETS[data.market];
   const capital = h('input', { type: 'number', min: 0, step: 1000, value: String(capitalFor(data.market)) });
   const riskPct = h('input', { type: 'number', min: 0.1, max: 2, step: 0.1, value: String(savedRisk()) });
@@ -79,8 +82,10 @@ export function renderPlan(data: SymbolData, a: Analysis, state: Freshness, onPa
   const p = a.plan;
   const said = h('p', { 'aria-live': 'polite' });
   const paper = h('button', { type: 'button', class: 'primary', disabled: !live }, icon(NotebookPen), 'Practice this trade');
-  paper.addEventListener('click', () => {
-    said.textContent = qty ? onPaper(qty) : 'The quantity is zero, so there is nothing to practise.';
+  paper.addEventListener('click', async () => {
+    if (!qty) return void (said.textContent = 'The quantity is zero, so there is nothing to practise.');
+    paper.disabled = true;
+    said.textContent = await onPaper(qty).finally(() => (paper.disabled = false));
   });
 
   const side = a.side ?? 'wait';
@@ -99,7 +104,7 @@ export function renderPlan(data: SymbolData, a: Analysis, state: Freshness, onPa
   const view = (label: string, tf: number) => h('button', { type: 'button', onclick: () => onView(tf) }, label);
 
   $('plan').replaceChildren(
-    h('div', { class: `card ${live && !unproven ? side : ''}` }, h('h2', {}, headline), h('p', {}, advice)),
+    h('div', { class: `verdict ${live && !unproven ? side : ''}` }, confluence(data.symbol, a.frames, live && !unproven ? a.side : null), h('h2', {}, headline), h('p', {}, advice)),
     h('h3', {}, a.reversal ? 'The reversal, step by step' : 'Look higher, enter lower'),
     checklist(a),
     h('div', { class: 'views' }, view('See 4h', 240), view('See 1h', 60), view('Entry on 15m', 15)),
@@ -149,7 +154,15 @@ let chosen = 'My list';
 let onlyCalls = false;
 /** Updates the prices of the list on screen without redrawing it. */
 export let refreshWatchPrices = () => {};
+/** Checks the signals of the user's own list again. */
+export let refreshWatchCalls = () => {};
 const lastCalls = new Map<string, { text: string; cls: string; title: string }>();
+
+/** A few at a time, so a long list does not hold up the chart. */
+async function inTurn<T>(items: T[], lanes: number, work: (item: T) => Promise<unknown>) {
+  const left = [...items];
+  await Promise.all(Array.from({ length: lanes }, async () => { while (left.length) await work(left.shift()!); }));
+}
 
 export function renderWatchlist(market: MarketId, source: string, symbols: string[], open: (s: string) => void, change: (list: string[]) => void, current: string) {
   const lists: Record<string, readonly string[]> = { 'My list': symbols, ...LISTS[market] };
@@ -183,20 +196,22 @@ export function renderWatchlist(market: MarketId, source: string, symbols: strin
       move.className = tone(pct);
       row.style.setProperty('--heat', `color-mix(in srgb, var(--${pct >= 0 ? 'up' : 'down'}) ${Math.round(Math.min(Math.abs(pct), 3) * 5)}%, transparent)`);
     };
-    const signal = () => getCandles(symbol, source).then((d) => {
+    const signal = (again = false) => Promise.resolve((!again && recentCandles(symbol, source)) || getCandles(symbol, source)).then((d) => {
       const day = analyzeDayChange(d);
       price_(day.last, day.pct);
       const { analysis, state } = read(d);
       const { side, bias, reversal } = analysis;
+      const before = call.textContent;
       call.textContent = side ? (side === 'long' ? 'Buy' : 'Sell') : reversal ? (analysis.waiting.length ? 'Turning?' : 'Wait') : bias.side ? `Wait ${bias.side === 'long' ? '▲' : '▼'}` : bias.state === 'sideways' ? 'Sideways' : 'Wait';
       call.className = `chip ${state !== 'live' ? 'muted' : analysis.side === 'long' ? 'up' : analysis.side === 'short' ? 'down' : 'muted'}`;
+      if (before && before !== call.textContent && state === 'live') note(`${shortName(symbol)} changed from ${before} to ${call.textContent}`, side ? (side === 'long' ? 'up' : 'down') : '');
       call.title = state === 'live' ? analysis.reason : `${NOT_LIVE[state]}: last read, not actionable.`;
       lastCalls.set(`${source}:${chosenRule()}:${symbol}`, { text: call.textContent, cls: call.className, title: call.title });
     }).catch(() => (last.textContent = 'n/a'));
     return { symbol, row, box, price: price_, signal, last, moved: () => moved };
   });
 
-  if (own) rows.forEach((r) => void r.signal().then(() => { filter(); arrange(); }));
+  if (own) void inTurn(rows, 4, (r) => r.signal().then(() => { filter(); arrange(); }));
   else if (source !== 'demo') {
     getQuotes(shown).then((quotes) => {
       for (const r of rows) {
@@ -207,6 +222,9 @@ export function renderWatchlist(market: MarketId, source: string, symbols: strin
       arrange();
     }).catch(() => rows.forEach((r) => (r.last.textContent = 'n/a')));
   }
+
+  // Only the user's own list: a ready-made one can hold hundreds.
+  refreshWatchCalls = () => { if (own) void inTurn(rows.slice(0, 25), 2, (r) => r.signal(true).then(filter)); };
 
   refreshWatchPrices = () => void getQuotes(shown).then((quotes) => {
     for (const r of rows) {

@@ -46,7 +46,7 @@ export function chartCall(): Plan | null {
     : analysis.reason;
   const parts = [
     h('b', { class: `badge ${side ?? ''}` }, side ? word(side).toUpperCase() : 'WAIT'),
-    h('p', {}, live === 'live' ? text : `Market ${live === 'closed' ? 'closed' : 'data is old'}. ${text}`),
+    h('p', {}, live === 'live' ? text : `Market ${live === 'closed' ? 'closed' : 'data is old'}. ${text}`, side && data.five.length ? h('small', { class: 'muted' }, ` Price from ${when(data.quoteTime ?? data.five.at(-1)!.time, data.market)}.`) : ''),
     h('div', { class: 'trend' },
       trendChip('4h', bias.h4?.side ?? null), trendChip('1h', bias.h1?.side ?? null),
       analysis.reversal ? h('span', {}, 'This rule looks for a turn, so 4h and 1h need not agree')

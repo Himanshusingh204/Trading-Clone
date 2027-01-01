@@ -130,4 +130,29 @@ figures quoted in README are from before the quote-time fix, which does not chan
 - [x] Past trades: one label each with the result, and a note that they are history. Zones and reversals start switched off.
 - [x] Renko ranges, one strip per indicator, live 1h to weekly candles, "Show only Buy / Sell", Undo after removing drawings, Play/Pause, full-screen messages.
 - [x] More lists, sorting, filters with counts and AI questions.
-- [ ] Trading master plan (TRADING_MASTER_PLAN.md) is waiting for the user's review; its sections 7B to 7D are not built.
+- [x] Trading master plan written and approved.
+
+## Round 14 (1 Jan 2027): the plan begins, and room to breathe
+- [x] Risk limits for practice trades, late signals dropped, realistic costs, risk 0.5% a trade by default.
+- [x] The long test: a recorder on the NIFTY 50 with four automatic gates. Started 1 Jan 2027, needs 125 trading days.
+- [x] Review after each practice trade, what each mistake cost, and a weekly look back.
+- [x] New look: one river-blue bar, flat pages without boxed cards, larger text, and a drawing of six timeframes flowing into one answer.
+- [x] Past test and Practice are whole pages. Each page has an address, so Back works. Phone bar cut from seven to five.
+- [x] Stock list and signal panel can be put away; drawing tools sit at the left of the chart; seldom-used buttons moved into More.
+- [ ] Measure each source's real delay; results by rule in the journal; event warnings.
+
+## Round 15 (1 Jan 2027): glass bar, motion, and everything in sight
+- [x] See-through top bar and phone bar, solid for people who ask for less transparency or more contrast.
+- [x] Pages slide in from their button's side, the marker glides, the price blinks when it moves. All off with reduced motion.
+- [x] Boxed cards and the Buy / Sell / Wait badge are back, because the flat version made things hard to spot.
+- [x] Past test sits beside the chart again, and is a full page too. A pressed trade keeps its list in sight.
+- [x] Live light with the age of prices, a list of what just happened, own-list signals checked every minute, practice trades followed from any page.
+
+## Round 16 (1 Jan 2027): research, a more careful AI, and speed
+- [x] Research facts with sources in Learn, and given to the AI.
+- [x] AI rules rewritten: facts first, both sides, then the risk manager. It follows the app's Wait, does not bend to a hopeful user, and says what must happen first and one lesson.
+- [x] AI gets more exact numbers: every check, market state, costs, past trades and the last candles.
+- [x] The app holds each AI plan against its own rules, the market state and the real price.
+- [x] Planner warns when fees take more than 15% of the risk.
+- [x] Faster: coin downloads together, quick time zones, instant switching from the list, quicker AI setting.
+- [x] Tested and left out: first half hour predicts the last (Gao and others, 2018). 60 days, 22 symbols: won 37-54%, average from -0.10% to +0.04% a trade before fees, and no group was clearly good in both parts.

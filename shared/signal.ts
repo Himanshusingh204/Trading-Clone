@@ -36,7 +36,7 @@ export const EXITS = {
       'Final target hit (1:3): close the rest.',
       'If both targets are hit the whole trade makes 1.75 times the risk, because half was closed early.',
     ],
-    measured: 'In testing 62-66% won, but it still lost a little after fees',
+    measured: 'In testing 61-64% won, but it still lost a little after fees',
   },
   full: {
     name: 'Hold for 1:3',
@@ -46,7 +46,7 @@ export const EXITS = {
       'Keep the whole position and leave the stop where it is.',
       'Target hit (1:3): close everything.',
     ],
-    measured: 'In testing 30-43% won, and came out close to zero after fees',
+    measured: 'In testing 35-46% won, and came out close to zero after fees',
   },
 } satisfies Record<string, Exit>;
 export type ExitId = keyof typeof EXITS;
@@ -222,6 +222,17 @@ export function analyze(feed: Feed, market: MarketId, now: number, settings: Set
     : turning ? (base.waiting[0]?.text ?? 'No reversal is forming on 15m. Most of the time there is none.')
     : `${bias.reason} Waiting for a 15m entry.`;
   return { ...base, side: null, rule: null, plan: null, reason };
+}
+
+/** How far price may run from the signal, in R, before the entry is gone. */
+export const LATE_R = 0.25;
+
+/** Turns a signal into "wait" when price has already left the entry. Late entries did worse in every test. */
+export function unlessLate(a: Analysis, last: number): Analysis {
+  if (!a.side || !a.plan) return a;
+  const moved = Math.abs(last - a.plan.entry) / Math.abs(a.plan.entry - a.plan.stop);
+  if (!(moved > LATE_R)) return a;
+  return { ...a, side: null, rule: null, plan: null, reason: `A ${a.side === 'long' ? 'Buy' : 'Sell'} signal came, but price has already moved ${moved.toFixed(1)}R away from it. Let this one go.` };
 }
 
 export interface SignalReport extends Report {

@@ -1,4 +1,5 @@
 import type { CoachReport } from '../../shared/coach.ts';
+import type { RecordStatus } from './longtest.ts';
 import type { Candle, Quote, SymbolData } from '../../shared/types.ts';
 
 // A "+" in a link is read as a space, and keys made by a host can hold one.
@@ -25,11 +26,30 @@ export const getConfig = () => call<Config>('/api/config');
 
 export const findSymbols = (text: string) => call<{ symbol: string; name: string }[]>(`/api/search?q=${encodeURIComponent(text)}`);
 
-export const getCandles = (symbol: string, source: string) =>
-  call<SymbolData>(`/api/candles?symbol=${encodeURIComponent(symbol)}&source=${source}`);
+const FRESH_MS = 60_000;
+const recent = new Map<string, { at: number; data: SymbolData }>();
+
+export async function getCandles(symbol: string, source: string): Promise<SymbolData> {
+  const data = await call<SymbolData>(`/api/candles?symbol=${encodeURIComponent(symbol)}&source=${source}`);
+  const key = `${source}:${symbol}`;
+  recent.delete(key);
+  recent.set(key, { at: Date.now(), data });
+  if (recent.size > 40) recent.delete(recent.keys().next().value!);
+  return data;
+}
+
+/** Candles this page already fetched in the last minute, so opening a stock from the list is instant. */
+export function recentCandles(symbol: string, source: string): SymbolData | null {
+  const kept = recent.get(`${source}:${symbol}`);
+  return kept && Date.now() - kept.at < FRESH_MS ? kept.data : null;
+}
 
 export const getLatest = (symbol: string, source: string) =>
   call<{ bars: Candle[]; quoteTime?: number; price?: number }>(`/api/latest?symbol=${encodeURIComponent(symbol)}&source=${source}`);
+
+/** The long test, or null on a public host. */
+export const getRecord = () => call<RecordStatus | null>('/api/record');
+export const startRecord = () => call<RecordStatus | null>('/api/record', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
 
 export const askCoach = (body: object) =>
   call<CoachReport>('/api/coach', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });

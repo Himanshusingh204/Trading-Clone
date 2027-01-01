@@ -39,8 +39,8 @@ never reach the browser. **Why is the engine in `shared/`?** One implementation 
 
 | Path | Responsibility |
 |---|---|
-| `shared/` | Pure logic, no browser or server APIs: types, market hours, resampling, indicators, `bias.ts` (4h and 1h direction), `smc.ts` and `reversal.ts` (15m entries), `explain.ts` (reasons for a trade in words), `signal.ts` (the one engine every page uses), backtest, freshness, paper journal, AI contract, demo data |
-| `server/` | `app.ts` (routing, security, gzip), `providers.ts` (data and cache), `brokers.ts`, `binance.ts`, `ai.ts`, `claude-cli.ts`, `index.ts` (start-up, HTTPS) |
+| `shared/` | Pure logic, no browser or server APIs: types, market hours, resampling, indicators, `bias.ts` (4h and 1h direction), `smc.ts` and `reversal.ts` (15m entries), `explain.ts` (reasons for a trade in words), `signal.ts` (the one engine every page uses), backtest, freshness, paper journal, `risk.ts` (limits), `proof.ts` (long-test gates), AI contract (`coach.ts` rules and answer shape, `knowledge.ts` research facts, `summary.ts` the numbers sent, `prompt.ts` questions), demo data |
+| `server/` | `app.ts` (routing, security, gzip), `providers.ts` (data and cache), `brokers.ts`, `binance.ts`, `ai.ts`, `claude-cli.ts`, `recorder.ts` (long test, off on public hosts), `index.ts` (start-up, HTTPS) |
 | `web/` | `main.ts` (start-up, pages, loading), `state.ts` (saved choices and what is on screen), `chartview.ts` (layout, ranges, replay), `drawing.ts` (drawing tools), `marks.ts` (SMC zones and trade boxes), `trades.ts` (trade list and the bar for one trade), `pasttest.ts`, `rules.ts` (entry-rule dropdown), `display.ts` (theme, text size, colours), `chart.ts`, `panels.ts`, `planner.ts`, `explore.ts` (Markets page), `journal.ts`, `coach.ts`, `toast.ts`, `alerts.ts`, `quote.ts`, `search.ts`, `stream.ts`, `tradingview.ts`, `styles.css`, `public/sw.js` |
 | `test/` | Node's built-in test runner |
 
@@ -92,6 +92,7 @@ team of agents: much cheaper and fast enough for one person.
 | GET | `/api/candles?symbol=&source=yahoo\|alpaca\|upstox\|fyers\|demo` | `SymbolData` |
 | GET | `/api/search?q=` | matching NSE, BSE, US, coin and futures symbols |
 | POST | `/api/coach` | `CoachReport` |
+| GET, POST | `/api/record` | the long test so far, or `null` on a public host; POST starts an update |
 
 Errors are `{ "error": "readable message" }` with a matching status code.
 
@@ -109,7 +110,7 @@ To use it away from home, a private mesh VPN is safer than opening a router port
 
 ## Data model
 
-There is no database. The server keeps candles in memory for 30 seconds; the browser keeps
+There is no database. The long test is one file, `records/long-test.json`, which Git ignores. The server keeps candles in memory for 30 seconds; the browser keeps
 preferences in `localStorage`. Logical entities:
 
 ```mermaid
@@ -137,6 +138,10 @@ erDiagram
 - **Transfer:** replies are gzipped; hashed assets are cached for a year.
 - **Coins:** Binance first, Yahoo if that fails. The newest candle moves over a WebSocket; the verdict updates on the 60 s refresh.
 - **Failure:** provider errors become a message on screen; the old symbol's levels are cleared when you switch.
+- **Pages:** `setView()` in `web/src/main.ts` is the only way a page, side tab or phone screen opens. It writes the address (`#/practice`), so Back and bookmarks work.
+- **Activity:** `web/src/activity.ts` holds the live light and the list of what happened. Anything worth telling calls `note()`; every toast does so by itself.
+- **Glass bars:** the top bar and phone dock lie over the pages. `watchBars()` measures them into `--bar` and `--foot`, which pad everything that scrolls beneath.
+- **Speed:** coin pages are fetched together and finished pages kept in memory; the page reuses candles it fetched in the last minute when a stock is opened, then refreshes; the stock list loads a few at a time.
 - **Times:** UTC internally; `web/src/clock.ts` shifts what is shown to this device's time (default) or the exchange's. Sessions, signals and day/week candles always use the exchange's.
 - **Header and list prices:** the provider's own last or closing price against the previous daily close (coins: Binance's 24-hour change), never a guess from candles.
 - **NSE closing auction:** candles from 15:15 that never moved (Aug to Dec 2026) are dropped when loaded, because nobody could trade them.

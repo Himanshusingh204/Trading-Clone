@@ -3,7 +3,8 @@ import { MARKETS, localClock } from './markets.ts';
 import type { Candle, MarketId } from './types.ts';
 
 export type Freshness = 'live' | 'stale' | 'closed';
-const MAX_AGE = 45 * 60;
+/** A 5m candle's own length plus one 15m candle. Older than that, the price may be somewhere else. */
+const MAX_AGE = 20 * 60;
 
 /** Whether a signal built from these 5m bars may be acted on. Holidays show up as 'stale'. */
 export function freshness(five: Candle[], market: MarketId, now: number): Freshness {

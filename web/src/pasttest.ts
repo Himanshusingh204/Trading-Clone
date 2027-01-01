@@ -197,17 +197,20 @@ export function renderBacktest(data: SymbolData, actions: TestActions) {
   });
 
   $('test').replaceChildren(
-    h('p', {}, 'What the Signal did on old candles, with the same checks, stop and targets. See this before trusting it.'),
-    h('label', { class: 'field' }, 'Entry rule', rule),
-    h('label', { class: 'field' }, 'Round-trip cost: fees, taxes and slippage (%)', cost),
-    h('p', { class: 'muted' }, `Exit plan: ${EXITS[chosenExit()].name}. Change it in Settings.`),
-    runButton, out,
-    h('h3', {}, 'How accurate is it overall?'),
+    h('section', { class: 'block' },
+      h('h2', {}, data.name),
+      h('div', { class: 'setup' },
+        h('label', { class: 'field' }, 'Entry rule', rule),
+        h('label', { class: 'field' }, 'Cost for buy and sell together (%)', cost),
+        runButton),
+      h('p', { class: 'muted' }, `Exit plan: ${EXITS[chosenExit()].name}. Change it in Settings. To test another stock, search for it at the top.`),
+      out),
+    h('section', { class: 'block' }, h('h2', {}, 'How accurate is it overall?'),
     h('p', { class: 'muted' }, 'One symbol gives too few trades to judge. This runs the same rule on a whole list. A long list takes a minute or two.'),
-    which.field, manyButton, many,
-    h('h3', {}, 'Compare simple strategies'),
+    h('div', { class: 'setup' }, which.field, manyButton), many),
+    h('section', { class: 'block' }, h('h2', {}, 'Compare simple strategies'),
     h('p', { class: 'muted' }, 'Four textbook rules on the same candles and costs. Look at "Later": a rule that only did well earlier was probably luck.'),
-    compareButton, compared,
+    compareButton, compared),
   );
-  if (document.body.dataset.view === 'test') run();
+  if (['test', 'results'].includes(document.body.dataset.view!)) run();
 }

@@ -62,10 +62,10 @@ export const chosenExit = (): ExitId => {
   return exit in EXITS ? exit : 'half';
 };
 /** Round-trip cost in percent: fees, taxes and slippage. */
-export const costFor = (id: MarketId) => Number(localStorage.getItem(`cost:${id}`) ?? (id === 'IN' ? 0.1 : 0.05));
+export const costFor = (id: MarketId) => Number(localStorage.getItem(`cost:${id}`) ?? ({ IN: 0.15, US: 0.05, GL: 0.2 })[id]);
 export const capitalFor = (id: MarketId) => Number(localStorage.getItem(`capital:${id}`) ?? (id === 'IN' ? 100000 : 2000));
 /** Never above 2% on one trade, whatever was typed. */
-export const riskPct = () => Math.min(2, Number(localStorage.getItem('risk') ?? 1));
+export const riskPct = () => Math.min(2, Number(localStorage.getItem('risk') ?? 0.5));
 
 export const market = () => marketOf(state.symbol);
 export const intervalLabel = (tf: number) => (tf === DAY ? 'D' : tf === WEEK ? 'W' : tfLabel(tf));

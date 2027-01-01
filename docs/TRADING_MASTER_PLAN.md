@@ -1,4 +1,6 @@
-# Trading master plan (draft for review)
+# Trading master plan
+
+**Approved on 1 Jan 2027, and the long test has started.** All five recommendations in section 9 apply.
 
 Written 1 Jan 2027, from the viewpoint of a senior trader reviewing Sangam and its results.
 It is a plan for testing and discipline. It is not financial advice: the author is an AI, not a licensed adviser.
@@ -16,8 +18,8 @@ The entry rules have not shown an edge. More indicators will not fix that; bette
 | Explaining trades, back-test, charts | Works, honest fills, every trade has a reason | Good |
 | Risk on one trade | Stop and size are set before the entry | Good |
 | Entry rules | About zero or below after costs | Not proven |
-| Risk across all trades together | Nothing limits many trades open at once | Missing |
-| Live price quality | Can be delayed; late entries tested worse | Weak |
+| Risk across all trades together | The app refuses practice trades beyond the limits in section 4 | Good |
+| Live price quality | Can be delayed; the app shows its time and drops late signals | Fair |
 | Proof | The app now asks for 100 paper trades, which is still no proof | Must improve |
 
 ## 2. What the numbers say
@@ -150,23 +152,23 @@ Six months on about 50 stocks can confirm an edge of roughly +0.11R or more. A s
 
 **A. Fix the truth (do first)**
 1. Done: the exit plans now quote the results on new data, and the advice is 100 trades, not 30.
-2. Show the margins from section 5 next to your own result.
-3. Measure how old each price source really is, and show the age beside Buy or Sell.
-4. Stop calling a signal ready if its price is more than one candle old, or has moved more than 0.25R. Today the limit is 45 minutes.
-5. Use realistic costs: India 0.15%, US 0.05%, coins 0.20% for a round trip. Today coins use 0.05%.
+2. Done: show the margins from section 5 next to your own result.
+3. Partly done: the time of the price is shown beside Buy and Sell. The real delay of each source is not measured yet.
+4. Done: a signal is not ready if its price is more than one candle old, or has moved more than 0.25R.
+5. Done: realistic costs, India 0.15%, US 0.05%, coins 0.20% for a round trip.
 
 **B. Measure properly**
-1. A recorder that saves new candles and runs the frozen rule on them. Run it at least once a month, because Yahoo keeps only 60 days of 5m candles.
-2. A page with the running result, its margin and the gates.
+1. Done: a recorder that runs the frozen rule on new candles and saves the trades. It works by itself while the app is on. Run it at least once a month, because Yahoo keeps only 60 days of 5m candles.
+2. Done, on Practice: the running result, its margin and the gates.
 
 **C. Protect the account**
-1. Limits for open trades, total open risk, sector and week, with the reason shown when a paper trade is refused.
-2. Count open losses in the daily stop.
+1. Done: limits for open trades, total open risk, sector and week, with the reason shown when a paper trade is refused.
+2. Done: count open losses in the daily stop.
 
 **D. Review better**
-1. Journal: "Did I follow the plan?", the mistake type, and results by rule and by mistake.
-2. A weekly review card.
-3. Warnings for company results days and large announcements, if a free and permitted source exists.
+1. Done: "Did I follow the plan?", the mistake type, and the result of each mistake. Not yet: results by rule.
+2. Done: a weekly look back.
+3. Not started: warnings for company results days and large announcements, if a free and permitted source exists.
 
 **Not planned:** more indicators, tuning for a higher win rate, automatic orders, futures and options, paid signals.
 

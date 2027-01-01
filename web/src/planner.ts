@@ -1,14 +1,14 @@
 import { Trash2 } from 'lucide';
 import { shortName } from '../../shared/symbols.ts';
 import { decimals, MARKETS, lotStep } from '../../shared/markets.ts';
-import { reviewPlan, scenarios, type PriceAlert } from '../../shared/planner.ts';
+import { feeWarning, reviewPlan, scenarios, type PriceAlert } from '../../shared/planner.ts';
 import type { Freshness } from '../../shared/freshness.ts';
 import { FINAL_R, type Analysis } from '../../shared/signal.ts';
 import type { Plan } from '../../shared/strategy.ts';
 import type { SymbolData } from '../../shared/types.ts';
 import { $, h, icon } from './dom.ts';
 import { price } from './panels.ts';
-import { capitalFor, chosenExit } from './state.ts';
+import { capitalFor, chosenExit, costFor, riskPct } from './state.ts';
 
 const fixed = (v: number) => v.toFixed(decimals(v));
 
@@ -19,7 +19,7 @@ interface Options {
   analysis: Analysis;
   live: Freshness;
   show: (plan: Plan) => void;
-  practice: (plan: Plan, qty: number) => string;
+  practice: (plan: Plan, qty: number) => Promise<string>;
   prompt: (mine: string, out: HTMLElement) => void;
   /** Levels marked on the chart with the position tool. */
   marked?: Plan;
@@ -41,7 +41,7 @@ export function renderPlanner({ data, analysis, live, show, practice, prompt, ma
   const stop = field('Stop loss', fixed(stopGuess));
   const target = field('Target', fixed(targetGuess));
   const capital = field(`Capital (${currency})`, capitalFor(data.market));
-  const risk = field('Risk per trade (%)', localStorage.getItem('risk') ?? 1);
+  const risk = field('Risk per trade (%)', riskPct());
   const result = h('div', { 'aria-live': 'polite' });
   const out = h('div', { 'aria-live': 'polite' });
   const cardsNote = h('p', { class: 'muted' });
@@ -63,7 +63,7 @@ export function renderPlanner({ data, analysis, live, show, practice, prompt, ma
     return { box, row: h('label', { class: 'check' }, box, h('span', {}, text)) };
   });
 
-  const values = () => ({ entry: +entry.input.value, stop: +stop.input.value, target: +target.input.value, capital: +capital.input.value, riskPct: +risk.input.value, step: lotStep(data.market) });
+  const values = () => ({ entry: +entry.input.value, stop: +stop.input.value, target: +target.input.value, capital: +capital.input.value, riskPct: +risk.input.value, step: lotStep(data.market), costPct: costFor(data.market) });
   const asPlan = (): Plan | null => {
     const v = values();
     const { side } = reviewPlan(v);
@@ -86,11 +86,14 @@ export function renderPlanner({ data, analysis, live, show, practice, prompt, ma
       ...r.warnings.map((w) => h('p', { class: 'notice' }, w)),
     );
   };
+  // One capital and one risk for the whole app: the limits in Practice are measured against them.
+  capital.input.addEventListener('input', () => { if (+capital.input.value > 0) localStorage.setItem(`capital:${data.market}`, capital.input.value); });
+  risk.input.addEventListener('input', () => { if (+risk.input.value > 0) localStorage.setItem('risk', risk.input.value); });
   for (const f of [entry, stop, target, capital, risk]) f.input.addEventListener('input', update);
   for (const c of checks) c.box.addEventListener('change', update);
   paper.addEventListener('click', () => {
     const plan = asPlan();
-    if (plan) out.replaceChildren(h('p', {}, practice(plan, reviewPlan(values()).qty)));
+    if (plan) void practice(plan, reviewPlan(values()).qty).then((said) => out.replaceChildren(h('p', {}, said)));
   });
 
   const cards = h('div', { class: 'scenarios' });
@@ -98,8 +101,9 @@ export function renderPlanner({ data, analysis, live, show, practice, prompt, ma
     const list = scenarios(analysis, +capital.input.value, +risk.input.value, lotStep(data.market), chosenExit());
     cards.replaceChildren(...list.map((s) => h('article', { class: `scenario ${s.side}` },
       h('h4', {}, s.side === 'long' ? `If price goes above ${price(s.entry)}` : `If price falls below ${price(s.entry)}`),
-      h('p', {}, `${s.side === 'long' ? 'Buy' : 'Sell'} ${s.qty} · stop ${price(s.stop)} · ${s.half ? `target 1 ${price(s.target1)} (close half) · ` : ''}final target ${price(s.target2)}`),
+      h('p', {}, `${s.side === 'long' ? 'Buy' : 'Sell'} ${s.qty}, stop ${price(s.stop)}, ${s.half ? `target 1 ${price(s.target1)} (close half), ` : ''}final target ${price(s.target2)}`),
       h('p', { class: s.withTrend ? 'up' : 'down' }, s.withTrend ? 'With the 4h and 1h trend.' : 'Not with the 4h and 1h trend: better to skip.'),
+      feeWarning(s.entry, s.stop, costFor(data.market)) && h('p', { class: 'down' }, feeWarning(s.entry, s.stop, costFor(data.market))),
       h('p', { class: 'muted' }, s.qty ? `Risk ${currency}${price(s.loss)} to make up to ${currency}${price(s.profit)}, before costs.` : 'Capital is too small for one share.'),
       h('button', { type: 'button', onclick: () => {
         entry.input.value = fixed(s.entry);

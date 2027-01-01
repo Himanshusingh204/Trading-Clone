@@ -3,7 +3,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { networkInterfaces } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app.ts';
-import type { ProviderId } from './providers.ts';
+import { getSymbol, type ProviderId } from './providers.ts';
+import { createRecorder } from './recorder.ts';
 
 const lan = process.argv.includes('--lan');
 const port = Number(process.env.PORT) || 4173;
@@ -39,7 +40,15 @@ try {
   process.exit(1);
 }
 
-const server = createApp({ root, provider, accessKey, allowedHost, tls });
+// A free host wipes its files, so the long test runs only on your own computer.
+const recorder = hosted ? undefined : createRecorder(fileURLToPath(new URL('../records/long-test.json', import.meta.url)), (symbol) => getSymbol(symbol, 'yahoo'));
+const tick = () => recorder?.tick().catch((error) => console.error('Long test:', (error as Error).message));
+if (recorder) {
+  setTimeout(tick, 60_000).unref();
+  setInterval(tick, 3600_000).unref();
+}
+
+const server = createApp({ root, provider, accessKey, allowedHost, tls, recorder });
 server.on('error', (error: NodeJS.ErrnoException) => {
   console.error(error.code === 'EADDRINUSE'
     ? `Port ${port} is busy. Sangam may already be running: open ${scheme}://localhost:${port}, or set PORT in .env.`

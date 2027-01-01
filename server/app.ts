@@ -6,6 +6,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { gzip } from 'node:zlib';
 import { brokerReady } from './brokers.ts';
 import { aiProvider, aiReady, coach } from './ai.ts';
+import type { createRecorder } from './recorder.ts';
 import { UserError, getSymbol, getLatest, getQuotes, searchSymbols, type ProviderId } from './providers.ts';
 
 const MAX_BODY = 8 * 1024 * 1024;
@@ -32,6 +33,8 @@ export interface Options {
   accessKey?: string;
   /** One extra host name the app may be opened as, such as a Tailscale name. */
   allowedHost?: string;
+  /** The long test. Left out on a public host, where files do not last. */
+  recorder?: ReturnType<typeof createRecorder>;
   /** Certificate and private key (PEM); serves HTTPS when given. */
   tls?: { cert: Buffer | string; key: Buffer | string };
 }
@@ -79,7 +82,7 @@ async function readJson(req: IncomingMessage): Promise<any> {
   return body;
 }
 
-export function createApp({ root, provider, accessKey, allowedHost, tls }: Options) {
+export function createApp({ root, provider, accessKey, allowedHost, tls, recorder }: Options) {
   const base = resolve(root);
   let aiBusy = false;
   let aiDay = '';
@@ -102,6 +105,15 @@ export function createApp({ root, provider, accessKey, allowedHost, tls }: Optio
           const source = (url.searchParams.get('source') ?? provider) as ProviderId;
           if (source === 'demo' && provider !== 'demo') throw new UserError('Made-up demo data is switched off.');
           return send(res, 200, await getSymbol(symbol, source));
+        }
+        if (url.pathname === '/api/record') {
+          if (!recorder) return send(res, 200, null);
+          if (req.method === 'POST') {
+            await readJson(req);
+            // It takes over a minute, so the page asks again for the progress.
+            recorder.update().catch((error) => console.error('Long test:', (error as Error).message));
+          }
+          return send(res, 200, await recorder.status());
         }
         if (req.method === 'POST' && url.pathname === '/api/coach') {
           const body = await readJson(req);

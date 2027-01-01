@@ -1,6 +1,7 @@
 import { simulate, type Order, type Trade } from './backtest.ts';
 import { MARKETS, localClock } from './markets.ts';
 import { closeTime, closedOnly } from './resample.ts';
+import type { Position } from './risk.ts';
 import type { Candle, MarketId, Side } from './types.ts';
 
 /** A practice trade. Only what was decided is stored; the outcome is recomputed until it closes. */
@@ -15,6 +16,11 @@ export interface PaperTrade {
   rr: number;
   qty: number;
   costPct: number;
+  /** Percent of the capital at risk when it was opened. */
+  riskPct?: number;
+  /** The user's own review, once closed. */
+  followed?: boolean;
+  mistake?: Mistake;
   /** Older trades: move the stop to entry at 1R. */
   breakeven?: boolean;
   first?: Order['first'];
@@ -77,16 +83,37 @@ export function journalStats(trades: Settled[]) {
     closed: closed.length,
     winRate: closed.length ? (closed.filter((t) => t.pct! > 0).length / closed.length) * 100 : 0,
     totalR: closed.reduce((sum, t) => sum + t.r!, 0),
+    /** 95% margin of the average. Uses the spread measured on past trades, as a handful of your own cannot show it. */
+    margin: closed.length ? (closed.some((t) => !t.first?.size) ? 3.1 : 1.64) / Math.sqrt(closed.length) : 0,
   };
 }
 
-export const DAILY_STOP_R = -2;
+/** As the risk rules see it. Trades from before the rules did not store their risk; 1% was the default then. */
+export const positionOf = (t: Settled): Position => ({
+  symbol: t.symbol, market: t.market, side: t.side, riskPct: t.riskPct ?? 1, r: t.r,
+  closedAt: t.status === 'closed' ? t.exitTime ?? t.openedAt : undefined,
+});
 
-/** Discipline guard: two full losses in one day means stop. */
-export function stopForToday(trades: Settled[], market: MarketId, now: number): boolean {
-  const today = localClock(now, market).day;
-  const todays = trades.filter((t) => t.market === market && t.exitTime && localClock(t.exitTime, market).day === today);
-  return journalStats(todays).totalR <= DAILY_STOP_R;
+/** What went wrong, for trades that did not follow the plan. */
+export const MISTAKES = {
+  early: 'Got in too early or too late', big: 'Traded too big', stop: 'Moved or ignored the stop', exit: 'Got out before the plan said so',
+  revenge: 'Tried to win back a loss', bored: 'No real signal, just bored or excited', other: 'Something else',
+} as const;
+export type Mistake = keyof typeof MISTAKES;
+
+/** How well the plan was followed, and what each mistake cost. */
+export function habits(trades: Settled[]) {
+  const done = trades.filter((t) => t.status === 'closed' && t.entry !== undefined);
+  const reviewed = done.filter((t) => t.followed !== undefined);
+  return {
+    toReview: done.length - reviewed.length,
+    reviewed: reviewed.length,
+    followed: reviewed.filter((t) => t.followed).length,
+    mistakes: (Object.keys(MISTAKES) as Mistake[]).map((id) => {
+      const these = reviewed.filter((t) => !t.followed && t.mistake === id);
+      return { id, count: these.length, r: these.reduce((sum, t) => sum + t.r!, 0) };
+    }).filter((m) => m.count).sort((a, b) => a.r - b.r),
+  };
 }
 
 /** For spreadsheets and other journalling tools. */

@@ -10,9 +10,13 @@ import { UserError } from './errors.ts';
 let found: boolean | undefined;
 export const hasClaudeCli = () => (found ??= spawnSync('claude', ['--version'], { timeout: 10_000 }).status === 0);
 
+const EFFORTS = ['low', 'medium', 'high'] as const;
+/** Low answers in about half the time, and was as careful in our trial. AI_EFFORT changes it. */
+export const aiEffort = (wanted = process.env.AI_EFFORT) => EFFORTS.find((e) => e === wanted) ?? 'low';
+
 export const cliArgs = (model?: string) => [
   '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
-  '--tools', '', '--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands', '--no-session-persistence',
+  '--tools', '', '--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands', '--effort', aiEffort(), '--no-session-persistence',
   '--system-prompt', COACH_SYSTEM, '--json-schema', JSON.stringify(COACH_SCHEMA),
   ...(model ? ['--model', model] : []),
 ];

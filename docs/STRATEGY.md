@@ -73,14 +73,16 @@ The reversal drawn on the chart starts at the tip but appears only once step 4 h
 - Support and resistance: lowest low and highest high of the last 40 closed 15m bars.
 
 ## Live or not
-A verdict is actionable only inside exchange hours with a 5m bar newer than 45 minutes; otherwise the
-screen says **Market closed** or **Data is old**. Candles are scored only up to the provider's latest
+A verdict is actionable only inside exchange hours with a 5m bar at most 20 minutes old (one 15m candle plus the 5m bar itself); otherwise the
+screen says **Market closed** or **Data is old**. A signal whose price has moved more than 0.25R from the entry
+becomes **Wait** (`unlessLate` in `shared/signal.ts`). Candles are scored only up to the provider's latest
 quote time, so a delayed feed cannot pass off a half-formed candle as finished.
 
 ## Paper trading
 Same fill rules as the backtest, on 5m candles: next candle's open, stop first, target, square-off at
-the session end, and the exit plan that was chosen when the trade was added. One running trade per symbol. After -2R in a day, new paper trades in that market are
-refused. The journal lives in this browser only; a trade left unopened for over 60 days cannot be settled.
+the session end, and the exit plan that was chosen when the trade was added. New trades are refused by the rules in `shared/risk.ts`: one per symbol, 3 open
+at most, 1.5% of the capital at risk at once, one per sector in the same direction (all coins are one sector), -2R in a day and -5R in a
+week. Losses on open trades count; gains on open trades do not. The journal lives in this browser only; a trade left unopened for over 60 days cannot be settled.
 
 ## 6. Backtest
 Every closed 15m bar is scored with only the data that had closed by then. Fills are pessimistic:
@@ -121,6 +123,14 @@ The arrows and squares are the back-test's own trades (`analyze().trades`), so t
 disagree. The zones and breaks come from `picture()` in `shared/smc.ts`, which runs the same rules on whichever
 timeframe is open, using finished candles only. A test checks that later candles never change what was drawn.
 
+### The long test
+`server/recorder.ts` runs the frozen rule (`FROZEN` in `shared/proof.ts`) on the NIFTY 50 once a day after the close, while
+the app runs on your computer, and appends finished trades to `records/long-test.json`. Only trades from after the start
+count, and a recorded trade is never changed. `judge()` works out the margin (trades of one day are treated as related) and
+four gates: above zero after costs, still so with costs 50% higher, not one lucky patch, and never 30R below its best.
+The fifth gate, following the plan in 90 of 100 practice trades, is about you and is shown under Look back.
+Changing the rule, costs or list needs a new `version`, which starts a new test and keeps the old file.
+
 ## More winners or more per trade
 Same entry rules, whole period, three exit plans. Trade counts differ a little because one trade at a time is
 held, and a longer hold can skip the next entry:
@@ -143,7 +153,7 @@ different costs). Do not tune the numbers until one symbol looks good: that is c
 | Do | Do not |
 |---|---|
 | Decide stop and size before entering | Move a stop further away |
-| Risk 1% or less per trade | Add to a losing position |
+| Risk 0.5% per trade while testing | Add to a losing position |
 | Skip when 4h and 1h disagree or the market is sideways | Trade because you are bored or want to recover a loss |
 | Paper-trade for some months first | Use borrowed money or F&O while learning |
 | Write down why you entered | Act on stale or delayed prices |
