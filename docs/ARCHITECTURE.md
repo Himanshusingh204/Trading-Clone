@@ -137,7 +137,9 @@ erDiagram
 - **Transfer:** replies are gzipped; hashed assets are cached for a year.
 - **Coins:** Binance first, Yahoo if that fails. The newest candle moves over a WebSocket; the verdict updates on the 60 s refresh.
 - **Failure:** provider errors become a message on screen; the old symbol's levels are cleared when you switch.
-- **Times:** UTC internally; charts show exchange local time, including US daylight saving.
+- **Times:** UTC internally; `web/src/clock.ts` shifts what is shown to this device's time (default) or the exchange's. Sessions, signals and day/week candles always use the exchange's.
+- **Header and list prices:** the provider's own last or closing price against the previous daily close (coins: Binance's 24-hour change), never a guess from candles.
+- **NSE closing auction:** candles from 15:15 that never moved (Aug to Dec 2026) are dropped when loaded, because nobody could trade them.
 - **Known limits:** Yahoo can be delayed about 15 minutes, so the newest "closed" candle may be incomplete;
   Alpaca's free feed is IEX only, so volume is partial; exchange holidays and half-days are not modelled.
 

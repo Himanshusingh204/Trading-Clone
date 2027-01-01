@@ -1,4 +1,5 @@
 import { tzOffset } from './markets.ts';
+import { resample } from './resample.ts';
 import { buildFrames } from './strategy.ts';
 import type { Candle, MarketId } from './types.ts';
 
@@ -22,6 +23,24 @@ function group(bars: Candle[], key: (time: number) => number): Candle[] {
     last.volume += b.volume;
   }
   return out;
+}
+
+/** Live prices arrive as 5m candles. This moves the newest 1h candle with them, which 4h, day and week are built from. */
+export function followHour(data: { five: Candle[]; hour: Candle[] }, market: MarketId) {
+  const newest = resample(data.five.slice(-12), 60, market).at(-1);
+  const last = data.hour.at(-1);
+  if (!newest || (last && newest.time < last.time)) return;
+  if (!last || newest.time > last.time) data.hour.push(newest);
+  else data.hour[data.hour.length - 1] = { ...last, high: Math.max(last.high, newest.high), low: Math.min(last.low, newest.low), close: newest.close };
+}
+
+/** Change from the previous day's close. `times` are when each daily candle started; a live one may repeat its day. */
+export function dayChange(times: number[], closes: (number | null)[]): { last: number; pct: number } | null {
+  const days = new Map<number, number>();
+  // An hour of slack keeps a summer time change from splitting or joining days.
+  times.forEach((t, i) => { if (closes[i]! > 0) days.set(Math.floor((t - times[0] + 3600) / 86400), closes[i]!); });
+  const [previous, last] = [...days.values()].slice(-2);
+  return last > 0 ? { last, pct: (last / previous - 1) * 100 } : null;
 }
 
 /** Candles for any chart interval. Day and week are for viewing only; the signal does not use them. */

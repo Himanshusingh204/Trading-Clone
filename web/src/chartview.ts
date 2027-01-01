@@ -12,13 +12,16 @@ import type { Candle, SymbolData } from '../../shared/types.ts';
 import { getCandles } from './api.ts';
 import { chartCall } from './callbar.ts';
 import { PriceChart, type ChartTrade } from './chart.ts';
-import { $, h } from './dom.ts';
+import { LocateFixed, Pause, Play } from 'lucide';
+import { $, h, icon } from './dom.ts';
 import { price, tone } from './panels.ts';
 import { chosenRule, current, intervalLabel, market, press, save, state, type Layer } from './state.ts';
 import { toast } from './toast.ts';
 
 let charts: { tf: number; chart: PriceChart; tag: HTMLElement }[] = [];
 let builtFor = '';
+/** The date range button in use, if any. */
+let range = '';
 let replayTimer: number | undefined;
 
 /** The drawing tools plug in here to hear about clicks on the chart. */
@@ -55,15 +58,33 @@ function buildTiles(wanted: number[]) {
       class: 'tag', type: 'button', title: grid ? 'Enlarge' : 'Show all six',
       onclick: () => { state.layout = grid ? 'single' : 'grid'; state.tf = tf; drawCharts(); },
     });
-    const overlay = grid ? [] : [h('div', { class: 'ohlc' }), h('div', { class: 'hint', role: 'status' })];
+    const overlay = grid ? [] : [
+      h('button', { class: 'locate', type: 'button', 'aria-pressed': 'true', title: 'Bring the chart back to the right place and size', onclick: locate }, icon(LocateFixed), 'Auto'),
+      h('div', { class: 'ohlc' }), h('div', { class: 'hint', role: 'status' })];
     host.append(h('div', { class: 'tile' }, canvas, tag, ...overlay));
     const chart = new PriceChart(canvas, grid, !grid || i === 0);
     if (!grid) {
       chart.onPoint((point) => chartEvents.click(point));
       chart.onHover(legend);
+      chart.moved = () => setAuto(false);
     }
     return { tf, chart, tag };
   });
+}
+
+const setAuto = (on: boolean) => document.querySelector('#charts .locate')?.setAttribute('aria-pressed', String(on));
+
+/** Finds the right place again after dragging or zooming: the open trade, the chosen dates, or the newest candles. */
+export function locate() {
+  if (!current.data) return;
+  for (const c of charts) {
+    c.chart.fitPrices();
+    if (current.trade && current.replay === null) c.chart.showTrade(current.trade);
+    else if (current.replay !== null) { c.chart.showLatest(); c.chart.follow(); }
+    else if (range) c.chart.showFrom(rangeStart(barsFor(current.data, current.data.market, c.tf), RANGES.find(([label]) => label === range)![2]));
+    else c.chart.showLatest();
+  }
+  setAuto(true);
 }
 
 /** Only candles that have finished, so nothing drawn from them can change later. */
@@ -86,15 +107,34 @@ function tradesUpTo(trades: Trade[], bars: Candle[], tf: number, data: SymbolDat
   return trades.filter((t) => t.entryTime < end).map((t) => (t.exitTime + 900 <= end || current.replay === null ? t : { ...t, running: true, first: t.first && t.first.time + 900 <= end ? t.first : undefined }));
 }
 
+/** The "Show" dropdown: ready-made mixes of the layers. */
+const SHOWN: Record<string, [name: string, layers: Layer[]]> = {
+  clean: ['Only prices', []],
+  trades: ['Past trades', ['trades']],
+  smc: ['SMC zones', ['smc']],
+  turns: ['Reversals', ['turns']],
+  all: ['Everything', ['smc', 'trades', 'turns']],
+};
+
+function syncMarks() {
+  const mix = [...state.layers].sort().join();
+  $<HTMLSelectElement>('marks').value = Object.keys(SHOWN).find((id) => [...SHOWN[id][1]].sort().join() === mix) ?? 'own';
+  $('marks-note').hidden = !state.layers.has('trades') || state.tf >= DAY;
+}
+
+function saveLayers() {
+  save('marks', [...state.layers]);
+  for (const box of document.querySelectorAll<HTMLInputElement>('[data-layer]')) box.checked = state.layers.has(box.dataset.layer as Layer);
+  drawCharts();
+}
+
 /** A tick box for something the app draws by itself. Boxes for the same layer stay in step. */
 export function layerSwitch(layer: Layer, label: string) {
   const box = h('input', { type: 'checkbox', checked: state.layers.has(layer), 'data-layer': layer });
   box.addEventListener('change', () => {
     if (box.checked) state.layers.add(layer);
     else state.layers.delete(layer);
-    save('drawn', [...state.layers]);
-    for (const other of document.querySelectorAll<HTMLInputElement>(`[data-layer=${layer}]`)) other.checked = box.checked;
-    drawCharts();
+    saveLayers();
   });
   return h('label', { class: 'check' }, box, label);
 }
@@ -107,19 +147,23 @@ export function dropTrade() {
 
 /** One past trade in the middle of the 15m chart, or the newest candles again. */
 export function showTrade(trade: Trade | null) {
+  range = '';
   if (trade) {
     stopReplay();
     state.tf = 15;
     state.layout = 'single';
   }
   drawCharts();
-  if (trade) charts[0]?.chart.showTrade(trade);
-  else charts[0]?.chart.showLatest();
+  locate();
 }
 
 export function drawCharts() {
   $('compare').setAttribute('aria-pressed', String(state.layout === 'grid'));
   press($('tfs'), 'tf', state.layout === 'grid' ? '' : String(state.tf));
+  // Another timeframe or layout is no longer the dates that were asked for.
+  if (state.layout === 'grid' || RANGES.find(([label]) => label === range)?.[1] !== state.tf) range = '';
+  press($('ranges'), 'range', range);
+  syncMarks();
   save('view', state.layout);
   save('tf', state.tf);
   const wanted: number[] = state.layout === 'grid' ? [...TIMEFRAMES] : [state.tf];
@@ -134,7 +178,9 @@ export function drawCharts() {
   for (const c of charts) {
     const all = barsFor(data, data.market, c.tf);
     const bars = replay === null ? all : all.slice(0, replay);
-    c.chart.style = state.style;
+    // Bricks have no fixed time, so an opened trade is shown on ordinary candles.
+    c.chart.style = current.trade && state.style === 'renko' ? 'candles' : state.style;
+    c.chart.daily = c.tf >= DAY;
     c.chart.compare = compared && { label: shortName(compared.symbol), bars: barsFor(compared, compared.market, c.tf) };
     c.chart.drawings = current.drawingsHidden ? [] : state.drawings[data.symbol] ?? [];
     c.chart.smc = state.layers.has('smc') ? pictureOf(data, c.tf, bars) : null;
@@ -142,7 +188,8 @@ export function drawCharts() {
     c.chart.trades = state.layers.has('trades') ? tradesUpTo(analysis.trades, bars, c.tf, data) : [];
     c.chart.tradeText = c.tf <= 15;
     c.chart.focus = replay === null && c.tf < DAY ? current.trade : null;
-    c.chart.render(bars, data.market, state.toggles, lines, `${data.symbol}:${c.tf}`);
+    c.chart.render(bars, data.market, state.toggles, lines, `${data.symbol}:${c.tf}:${c.chart.style === 'renko'}`);
+    c.tag.parentElement!.classList.toggle('two-scales', !!compared);
     if (state.layout === 'single') legend(bars.at(-1));
 
     const last = price(bars.at(-1)?.close ?? NaN);
@@ -171,7 +218,7 @@ export function tickCountdown() {
 
 /** Removes the charts while another symbol loads. */
 export function clearCharts(message: string) {
-  builtFor = '';
+  builtFor = range = '';
   charts.forEach((c) => c.chart.remove());
   charts = [];
   $('charts').replaceChildren(h('p', { class: 'muted' }, message));
@@ -181,7 +228,7 @@ export function clearCharts(message: string) {
 /** Moves only the newest candle, for live prices. */
 export function tickCharts(data: SymbolData) {
   for (const c of charts) {
-    const newest = c.tf < DAY ? barsFor(data, data.market, c.tf).at(-1) : undefined;
+    const newest = barsFor(data, data.market, c.tf).at(-1);
     if (!newest) continue;
     c.chart.tick(newest);
     const shown = c.tag.querySelector('small');
@@ -192,13 +239,15 @@ export function tickCharts(data: SymbolData) {
 /** A picture of the first chart, for saving or asking AI about. */
 export const chartPicture = (use: (blob: Blob) => void) => charts[0]?.chart.picture().toBlob((blob) => blob && use(blob));
 
-function showRange(tf: number, days: number) {
+function showRange(label: string, tf: number) {
   if (!current.data) return;
   stopReplay();
   state.tf = tf;
   state.layout = 'single';
+  range = label;
+  dropTrade();
   drawCharts();
-  charts[0]?.chart.showFrom(rangeStart(barsFor(current.data, current.data.market, tf), days));
+  locate();
 }
 
 function startReplay() {
@@ -225,7 +274,10 @@ function stepReplay() {
 function pauseReplay() {
   clearInterval(replayTimer);
   replayTimer = undefined;
+  playLabel();
 }
+
+const playLabel = () => $('play').replaceChildren(icon(replayTimer ? Pause : Play), replayTimer ? 'Pause' : 'Play');
 
 export function stopReplay() {
   if (current.replay === null) return;
@@ -247,19 +299,29 @@ export async function compareWith(text: string) {
 
 /** Connects the buttons around the chart. Called once at start. */
 export function bindChartControls() {
-  $('tfs').append(...[WEEK, DAY, ...TIMEFRAMES].map((tf) => h('button', { type: 'button', 'data-tf': tf, onclick: () => { stopReplay(); state.tf = tf; state.layout = 'single'; drawCharts(); } }, intervalLabel(tf))));
-  $('ranges').append(...RANGES.map(([label, tf, days]) => h('button', { type: 'button', onclick: () => showRange(tf, days) }, label)));
+  $('tfs').append(...[WEEK, DAY, ...TIMEFRAMES].map((tf) => h('button', { type: 'button', 'data-tf': tf, onclick: () => { stopReplay(); range = ''; state.tf = tf; state.layout = 'single'; drawCharts(); locate(); } }, intervalLabel(tf))));
+  $('ranges').append(...RANGES.map(([label, tf]) => h('button', { type: 'button', 'data-range': label, onclick: () => showRange(label, tf) }, label)));
   $('replay').addEventListener('click', () => (current.replay === null ? startReplay() : stopReplay()));
   $('step').addEventListener('click', () => { pauseReplay(); stepReplay(); });
   $('play').addEventListener('click', () => {
     if (replayTimer) return pauseReplay();
     replayTimer = window.setInterval(stepReplay, 700);
+    playLabel();
   });
+  playLabel();
   $('stop-replay').addEventListener('click', stopReplay);
   $('compare').addEventListener('click', () => { state.layout = state.layout === 'grid' ? 'single' : 'grid'; drawCharts(); });
   $('full').addEventListener('click', () => {
+    const stage = document.querySelector('.stage')!;
     if (document.fullscreenElement) void document.exitFullscreen();
-    else void document.querySelector('.stage')!.requestFullscreen();
+    // iPhones have no full screen for web pages.
+    else if (!stage.requestFullscreen) toast('This browser has no full screen. Turn the phone sideways for a bigger chart.');
+    else stage.requestFullscreen().catch(() => toast('The browser did not allow full screen here.'));
   });
+  // Only what is inside the full-screen part can be seen, so messages move there too.
+  document.addEventListener('fullscreenchange', () => (document.fullscreenElement ?? document.body).append($('toasts')));
+  const marks = $<HTMLSelectElement>('marks');
+  marks.append(...Object.entries(SHOWN).map(([id, [name]]) => h('option', { value: id }, name)), h('option', { value: 'own', hidden: true }, 'My own mix'));
+  marks.addEventListener('change', () => { state.layers = new Set(SHOWN[marks.value]?.[1] ?? []); saveLayers(); });
   $<HTMLInputElement>('versus').addEventListener('change', (e) => void compareWith((e.target as HTMLInputElement).value.trim().toUpperCase()));
 }

@@ -1,12 +1,12 @@
 // Keeps the screen moving: new prices every few seconds and a countdown on each candle.
-import { barsFor } from '../../shared/chartdata.ts';
+import { followHour } from '../../shared/chartdata.ts';
 import { secondsToClose } from '../../shared/resample.ts';
 import type { Candle } from '../../shared/types.ts';
 import { getLatest } from './api.ts';
 import { tickCharts, tickCountdown } from './chartview.ts';
 import { refreshMarkets } from './explore.ts';
 import { refreshWatchPrices } from './panels.ts';
-import { drawQuote } from './quote.ts';
+import { drawQuote, moveQuote } from './quote.ts';
 import { current, state } from './state.ts';
 
 const PRICE_EVERY = 3;
@@ -33,6 +33,8 @@ async function fetchPrice() {
     // The symbol may have changed while the answer was on its way.
     if (current.data !== data) return;
     merge(data.five, latest.bars);
+    followHour(data, data.market);
+    moveQuote(data, latest.price ?? latest.bars.at(-1)?.close);
     data.quoteTime = latest.quoteTime ?? data.quoteTime;
     drawQuote(data);
     tickCharts(data);

@@ -7,6 +7,7 @@ import { $, h } from './dom.ts';
 import { signed } from './panels.ts';
 import { FINAL_R } from '../../shared/signal.ts';
 import { current, intervalLabel, press, save, state } from './state.ts';
+import { toast } from './toast.ts';
 
 type Actions = {
   addAlert: (price: number, last: number) => void;
@@ -135,7 +136,11 @@ export function bindDrawingTools(actions: Actions) {
   $('undraw').addEventListener('click', () => {
     pickTool('');
     current.preview = null;
+    const before = drawingsHere();
+    if (!before.length) return void toast('There are no drawings to remove on this chart.');
+    const { symbol } = state;
     keepDrawings([]);
+    toast(`Removed ${before.length} drawing${before.length > 1 ? 's' : ''}.`, () => { state.drawings[symbol] = before; save('drawings', state.drawings); drawCharts(); });
   });
   $('ask').addEventListener('click', () => chartPicture(actions.askAi));
   $('shot').addEventListener('click', () => chartPicture((blob) => {

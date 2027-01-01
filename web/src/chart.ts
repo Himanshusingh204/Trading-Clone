@@ -12,6 +12,7 @@ import type { SmcPicture } from '../../shared/smc.ts';
 import { fibLevels } from '../../shared/planner.ts';
 import { adx, donchian, stochastic, bollinger, ema, macd, rsi, supertrend, vwap } from '../../shared/indicators.ts';
 import { decimals, tzOffset } from '../../shared/markets.ts';
+import { clockShift } from './clock.ts';
 import type { Plan } from '../../shared/strategy.ts';
 import type { Candle, MarketId } from '../../shared/types.ts';
 
@@ -31,8 +32,8 @@ function themeOptions() {
   };
 }
 
-/** The library draws in UTC, so shift timestamps to show exchange wall-clock time. */
-const at = (time: number, market: MarketId) => (time + tzOffset(time, market)) as UTCTimestamp;
+/** The library draws in UTC, so times are shifted to the clock the user chose. */
+const at = (time: number, market: MarketId) => (time + clockShift(time, market)) as UTCTimestamp;
 
 export class PriceChart {
   private chart: IChartApi;
@@ -42,6 +43,17 @@ export class PriceChart {
   private priceLines: IPriceLine[] = [];
   private viewKey = '';
   private bars: Candle[] = [];
+  /** What is really drawn: the same as `bars`, except for Renko, which has far fewer bricks. */
+  private drawn: Candle[] = [];
+  /** The series whose newest point follows live prices. */
+  private lead: { series: ISeriesApi<any>; line: boolean } | null = null;
+  /** Day and week candles belong to an exchange's date, whatever clock is shown. */
+  daily = false;
+  private at(time: number) {
+    return this.daily ? ((time + tzOffset(time, this.market)) as UTCTimestamp) : at(time, this.market);
+  }
+  /** Runs when the user drags or zooms, which ends Auto. */
+  moved = () => {};
   private market: MarketId = 'IN';
   style: ChartStyle = 'candles';
   /** A second symbol drawn as a line on its own left-hand scale. */
@@ -49,8 +61,10 @@ export class PriceChart {
 
   /** Moves only the newest candle, for live prices. */
   tick(b: Candle) {
-    if (this.style !== 'candles' && this.style !== 'hollow') return;
-    this.candles.update({ time: at(b.time, this.market), open: b.open, high: b.high, low: b.low, close: b.close });
+    if (this.lead) this.lead.series.update(this.lead.line ? { time: this.at(b.time), value: b.close } : { time: this.at(b.time), open: b.open, high: b.high, low: b.low, close: b.close });
+    // Heikin Ashi and Renko are worked out from finished prices, so they follow with the next refresh.
+    if (this.style === 'heikin' || this.style === 'renko') return;
+    this.candles.update({ time: this.at(b.time), open: b.open, high: b.high, low: b.low, close: b.close });
   }
   drawings: Drawing[] = [];
   /** Smart Money zones and breaks found on this chart's own candles. */
@@ -78,10 +92,22 @@ export class PriceChart {
     this.candles = this.chart.addSeries(CandlestickSeries, {});
     this.candles.attachPrimitive(this.marks);
     this.candles.attachPrimitive(this.shapes);
+    let from: [number, number] | null = null;
+    host.addEventListener('pointerdown', (e) => (from = [e.clientX, e.clientY]));
+    host.addEventListener('pointerup', () => (from = null));
+    host.addEventListener('pointermove', (e) => { if (from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 6) this.moved(); });
+    host.addEventListener('touchmove', () => this.moved(), { passive: true });
+    host.addEventListener('wheel', () => this.moved(), { passive: true });
+  }
+
+  /** Undoes any dragging of the price scales, so every candle in view fits the height. */
+  fitPrices() {
+    this.chart.panes().forEach((_, i) => this.chart.priceScale('right', i).applyOptions({ autoScale: true }));
+    if (this.compare && !this.compact) this.chart.priceScale('left').applyOptions({ autoScale: true });
   }
 
   private barAt(time: unknown): Candle | undefined {
-    return this.bars.find((b) => at(b.time, this.market) === time);
+    return this.bars.find((b) => this.at(b.time) === time);
   }
 
   /** Clicks are reported in real time and price, snapped to the nearest candle. */
@@ -96,7 +122,7 @@ export class PriceChart {
       const x = e.clientX - box.left - this.chart.priceScale('left').width();
       const logical = x <= this.chart.timeScale().width() ? this.chart.timeScale().coordinateToLogical(x) : null;
       const price = this.candles.coordinateToPrice(e.clientY - box.top);
-      const bar = logical === null ? undefined : this.bars[Math.max(0, Math.min(this.bars.length - 1, Math.round(logical)))];
+      const bar = logical === null ? undefined : this.drawn[Math.max(0, Math.min(this.drawn.length - 1, Math.round(logical)))];
       if (bar && price !== null) handler({ time: bar.time, price });
     });
   }
@@ -108,19 +134,22 @@ export class PriceChart {
 
   /** Show the bars from `from` to the newest. */
   showFrom(from: number) {
-    this.chart.timeScale().setVisibleLogicalRange({ from: from - 1, to: this.bars.length + 2 });
+    const start = this.drawn.findIndex((b) => b.time >= (this.bars[from]?.time ?? 0));
+    this.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, start) - 1, to: this.drawn.length + 2 });
   }
 
   /** Puts one trade in the middle of the picture, with candles before and after it. */
   showTrade(t: Trade) {
-    const index = (time: number) => Math.max(0, this.bars.findLastIndex((b) => b.time <= time));
+    const index = (time: number) => Math.max(0, this.drawn.findLastIndex((b) => b.time <= time));
     const from = index(t.entryTime);
     const to = index(t.exitTime);
     this.chart.timeScale().setVisibleLogicalRange({ from: from - 30, to: Math.max(to + 20, from + 45) });
   }
 
+  /** The newest candles, as many as stay readable at this width. */
   showLatest() {
-    this.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, this.bars.length - 110), to: this.bars.length + 4 });
+    const shown = Math.round(Math.min(130, Math.max(45, this.host.clientWidth / 7.5)));
+    this.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, this.drawn.length - shown), to: this.drawn.length + 4 });
   }
 
   /** Zones and breaks first, then the trades on top of them. */
@@ -154,20 +183,19 @@ export class PriceChart {
     for (const t of shown) {
       const from = snapTime(bars, t.entryTime);
       if (from === null) continue;
+      const open = t.running || t.reason === 'end of data';
+      const result = open ? css('--muted') : t.r > 0 ? up : down;
+      // One label for the whole trade: what it was and how it ended.
       arrows.push({
-        time: at(from, market), position: t.side === 'long' ? 'belowBar' : 'aboveBar', shape: t.side === 'long' ? 'arrowUp' : 'arrowDown',
-        color: color(t.side), text: quiet ? '' : t.side === 'long' ? 'Buy' : 'Sell',
+        time: this.at(from), position: t.side === 'long' ? 'belowBar' : 'aboveBar', shape: t.side === 'long' ? 'arrowUp' : 'arrowDown',
+        color: result, text: quiet ? '' : `${t.side === 'long' ? 'Buy' : 'Sell'} ${open ? 'open' : Math.abs(t.r) < 0.05 ? 'even' : `${t.r > 0 ? 'won' : 'lost'} ${Math.abs(t.r).toFixed(1)}R`}`,
       });
       const half = t.first && fillTime(bars, t.first.time, t.first.price);
-      if (half) arrows.push({ time: at(half, market), position: 'atPriceMiddle', price: t.first!.price, shape: 'circle', color: up, size: 0.6 });
+      if (half) arrows.push({ time: this.at(half), position: 'atPriceMiddle', price: t.first!.price, shape: 'circle', color: up, size: 0.6 });
       if (t.running) continue;
-      const open = t.reason === 'end of data';
       const to = fillTime(bars, t.exitTime, open || t.reason === 'day end' ? null : t.exit)!;
-      const result = open ? css('--muted') : t.r > 0 ? up : down;
       marks.push({ from, to, y1: t.entry, y2: t.exit, color: result, dash: true });
-      arrows.push({ time: at(to, market), position: 'atPriceMiddle', price: t.exit, shape: 'square', color: result, size: 0.7 });
-      // The words go on the other side of the candle from the entry's, so they do not cover each other.
-      if (!quiet) arrows.push({ time: at(to, market), position: t.side === 'long' ? 'aboveBar' : 'belowBar', shape: 'circle', size: 0, color: result, text: `${open ? 'Open' : 'Exit'} ${t.r > 0 ? '+' : ''}${t.r.toFixed(2)}R` });
+      arrows.push({ time: this.at(to), position: 'atPriceMiddle', price: t.exit, shape: 'square', color: result, size: 0.7 });
     }
     if (focus) {
       const from = snapTime(bars, focus.entryTime);
@@ -183,7 +211,7 @@ export class PriceChart {
     const keep = focus ? { prices: [focus.entry, focus.stop, focus.target], from: index(focus.entryTime), to: index(focus.exitTime) }
       : plan ? { prices: plan.pending ? [plan.entry, plan.stop] : [plan.entry, plan.stop, plan.target1, plan.target2], from: bars.length - 3, to: Infinity }
       : null;
-    this.marks.set(marks, (t) => at(t, market), keep);
+    this.marks.set(marks, (t) => this.at(t), keep);
   }
 
   /** Keep the newest bar in view, used while replaying. */
@@ -204,11 +232,14 @@ export class PriceChart {
     // In line and area styles the candles stay, invisibly, to carry the price lines and clicks.
     const hollow = this.style === 'hollow';
     const solid = this.style === 'renko' || this.style === 'candles' || this.style === 'heikin' || hollow;
+    const averaged = this.style === 'renko' || this.style === 'heikin';
     const clear = 'rgba(0,0,0,0)';
     const digits = decimals(bars.at(-1)?.close ?? 100);
     this.candles.applyOptions({
       priceFormat: { type: 'price', precision: digits, minMove: 10 ** -digits },
       upColor: solid ? up : clear, downColor: solid ? down : clear, wickUpColor: solid ? up : clear, wickDownColor: solid ? down : clear,
+      // These two styles draw averaged prices, so the real last price gets its own line below.
+      lastValueVisible: !averaged, priceLineVisible: !averaged,
       borderVisible: hollow, borderUpColor: up, borderDownColor: down,
       // Hollow candles: rising ones are only outlined.
       ...(hollow ? { upColor: clear } : {}),
@@ -217,7 +248,9 @@ export class PriceChart {
     const brick = bars.slice(-100).reduce((sum, b) => sum + b.high - b.low, 0) / Math.min(100, bars.length || 1);
     // Indicators are drawn on ordinary candles and would not line up with bricks.
     if (this.style === 'renko') on = new Set();
-    this.candles.setData((this.style === 'heikin' ? heikinAshi(bars) : this.style === 'renko' ? renko(bars, brick) : bars).map((b) => ({ time: at(b.time, market), open: b.open, high: b.high, low: b.low, close: b.close })));
+    this.drawn = this.style === 'heikin' ? heikinAshi(bars) : this.style === 'renko' ? renko(bars, brick) : bars;
+    this.lead = null;
+    this.candles.setData(this.drawn.map((b) => ({ time: this.at(b.time), open: b.open, high: b.high, low: b.low, close: b.close })));
 
     for (const s of this.lines) this.chart.removeSeries(s);
     this.lines = [];
@@ -228,32 +261,35 @@ export class PriceChart {
       const series = this.chart.addSeries(LineSeries, {
         color, lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false,
       }, pane);
-      series.setData(values.flatMap((v, i) => (Number.isNaN(v) ? [] : [{ time: at(bars[i].time, market), value: v }])));
+      series.setData(values.flatMap((v, i) => (Number.isNaN(v) ? [] : [{ time: this.at(bars[i].time), value: v }])));
       this.lines.push(series);
       return series;
     };
     if (this.style === 'bars') {
       const series = this.chart.addSeries(BarSeries, { upColor: up, downColor: down, priceLineVisible: false, lastValueVisible: false });
-      series.setData(bars.map((b) => ({ time: at(b.time, market), open: b.open, high: b.high, low: b.low, close: b.close })));
+      series.setData(bars.map((b) => ({ time: this.at(b.time), open: b.open, high: b.high, low: b.low, close: b.close })));
       this.lines.push(series);
+      this.lead = { series, line: false };
     }
     this.chart.applyOptions({ leftPriceScale: { visible: !!this.compare && !this.compact } });
     if (this.compare && bars.length) {
       const other = this.chart.addSeries(LineSeries, { priceScaleId: 'left', color: css('--brand'), lineWidth: 2, priceLineVisible: false, title: this.compare.label });
-      other.setData(this.compare.bars.filter((b) => b.time >= bars[0].time).map((b) => ({ time: at(b.time, market), value: b.close })));
+      other.setData(this.compare.bars.filter((b) => b.time >= bars[0].time).map((b) => ({ time: this.at(b.time), value: b.close })));
       this.lines.push(other);
     }
-    if (this.style === 'line') line(closes, css('--ema20'));
+    if (this.style === 'line') this.lead = { series: line(closes, css('--ema20')), line: true };
     if (this.style === 'baseline' && closes.length) {
       const base = this.chart.addSeries(BaselineSeries, { baseValue: { type: 'price', price: closes[0] }, topLineColor: up, bottomLineColor: down, priceLineVisible: false, lastValueVisible: false });
-      base.setData(bars.map((b) => ({ time: at(b.time, market), value: b.close })));
+      base.setData(bars.map((b) => ({ time: this.at(b.time), value: b.close })));
       this.lines.push(base);
+      this.lead = { series: base, line: true };
     }
     if (this.style === 'area') {
       const color = css('--ema20');
       const area = this.chart.addSeries(AreaSeries, { lineColor: color, topColor: color + '44', bottomColor: color + '00', lineWidth: 2, priceLineVisible: false, lastValueVisible: false });
-      area.setData(bars.map((b) => ({ time: at(b.time, market), value: b.close })));
+      area.setData(bars.map((b) => ({ time: this.at(b.time), value: b.close })));
       this.lines.push(area);
+      this.lead = { series: area, line: true };
     }
     if (on.has('ema20')) line(ema(closes, 20), css('--ema20'));
     if (on.has('ema50')) line(ema(closes, 50), css('--ema50'));
@@ -266,19 +302,18 @@ export class PriceChart {
     if (on.has('supertrend')) {
       const st = supertrend(bars);
       const series = this.chart.addSeries(LineSeries, { lineWidth: 2, lineStyle: LineStyle.Dotted, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
-      series.setData(st.line.flatMap((v, i) => (Number.isNaN(v) ? [] : [{ time: at(bars[i].time, market), value: v, color: st.dir[i] > 0 ? up : down }])));
+      series.setData(st.line.flatMap((v, i) => (Number.isNaN(v) ? [] : [{ time: this.at(bars[i].time), value: v, color: st.dir[i] > 0 ? up : down }])));
       this.lines.push(series);
     }
     if (on.has('volume') && bars.some((b) => b.volume > 0)) {
       const volume = this.chart.addSeries(HistogramSeries, { priceScaleId: 'vol', priceFormat: { type: 'volume' }, priceLineVisible: false, lastValueVisible: false });
       volume.priceScale().applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
-      volume.setData(bars.map((b) => ({ time: at(b.time, market), value: b.volume, color: (b.close >= b.open ? up : down) + '55' })));
+      volume.setData(bars.map((b) => ({ time: this.at(b.time), value: b.volume, color: (b.close >= b.open ? up : down) + '55' })));
       this.lines.push(volume);
     }
     if (on.has('rsi')) {
       const series = line(rsi(closes), css('--ema200'), 1);
       for (const level of [70, 30]) series.createPriceLine({ price: level, color: css('--muted'), lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: false });
-      this.chart.panes()[1]?.setStretchFactor(0.3);
     }
     if (on.has('donchian')) {
       const d = donchian(bars);
@@ -289,15 +324,16 @@ export class PriceChart {
       line(values(bars), css(color), this.chart.panes().length).applyOptions({ title: key === 'adx' ? 'ADX' : 'Stoch' });
     }
     if (on.has('macd')) {
-      const pane = on.has('rsi') ? 2 : 1;
+      const pane = this.chart.panes().length;
       const m = macd(closes);
       const histogram = this.chart.addSeries(HistogramSeries, { priceLineVisible: false, lastValueVisible: false }, pane);
-      histogram.setData(m.histogram.flatMap((v, i) => (Number.isNaN(v) ? [] : [{ time: at(bars[i].time, market), value: v, color: (v >= 0 ? up : down) + '88' }])));
+      histogram.setData(m.histogram.flatMap((v, i) => (Number.isNaN(v) ? [] : [{ time: this.at(bars[i].time), value: v, color: (v >= 0 ? up : down) + '88' }])));
       this.lines.push(histogram);
       line(m.line, css('--ema20'), pane);
       line(m.signal, css('--ema50'), pane);
-      this.chart.panes()[pane]?.setStretchFactor(0.3);
     }
+    // Every indicator gets its own strip, and the candles keep most of the height.
+    this.chart.panes().forEach((p, i, all) => p.setStretchFactor(i ? 0.25 : Math.max(1, all.length * 0.25)));
 
     // Bricks have no fixed time, so nothing can be pinned to them.
     if (this.style === 'renko') Object.assign(this, { smc: null, turns: [], trades: [], focus: null });
@@ -305,6 +341,7 @@ export class PriceChart {
 
     for (const l of this.priceLines) this.candles.removePriceLine(l);
     this.priceLines = [];
+    if (averaged && bars.length) this.priceLines.push(this.candles.createPriceLine({ price: bars.at(-1)!.close, title: this.compact ? '' : 'Price', color: css('--muted'), lineWidth: 1, lineStyle: LineStyle.Dotted, axisLabelVisible: true }));
     const { focus } = this;
     if (focus) {
       for (const [price, title, color] of [[focus.entry, 'Entry', css('--muted')], [focus.stop, 'Stop', down], [focus.target, 'Final target', up]] as const) {
@@ -335,10 +372,11 @@ export class PriceChart {
         continue;
       }
     }
-    this.shapes.set(this.drawings, bars, (t) => at(t, market), { line: css('--ema200'), fill: css('--ema200') + '22', text: css('--ink') });
+    this.shapes.set(this.drawings, bars, (t) => this.at(t), { line: css('--ema200'), fill: css('--ema200') + '22', text: css('--ink') });
 
     // Keep the user's zoom across refreshes; reset only when the symbol or timeframe changes.
     if (viewKey !== this.viewKey) {
+      this.fitPrices();
       this.viewKey = viewKey;
       if (focus) this.showTrade(focus);
       else this.showLatest();

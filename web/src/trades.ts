@@ -72,18 +72,18 @@ const ORDERS: Record<string, [name: string, compare: (a: Trade, b: Trade) => num
 };
 const PAGE = 10;
 
-/** Dropdowns to narrow the list. Choices that no trade has are left out. */
+/** Dropdowns to narrow the list. Every choice shows how many trades it has. */
 function filtersFor(trades: Trade[]): { label: string; options: [id: string, name: string, keep: Keep][] }[] {
   const newest = trades.at(-1)?.exitTime ?? 0;
-  const some = (options: [string, string, Keep][]) => options.filter(([, , keep]) => trades.some(keep));
-  const rules = some(RULE_IDS.map((id) => [id, RULES[id].name, (t) => t.rule === id]));
+  const rules = RULE_IDS.map((id): [string, string, Keep] => [id, RULES[id].name, (t) => t.rule === id]);
+  const last = (days: number): [string, string, Keep] => [String(days), days === 1 ? 'Last day' : `Last ${days} days`, (t) => t.entryTime > newest - days * 86400];
   const any: Keep = () => true;
   return [
     { label: 'Result', options: [['', 'Won and lost', any], ['won', 'Won', (t) => t.pct > 0], ['lost', 'Lost', (t) => t.pct <= 0]] },
     { label: 'Direction', options: [['', 'Buy and sell', any], ['long', 'Buy only', (t) => t.side === 'long'], ['short', 'Sell only', (t) => t.side === 'short']] },
-    ...(rules.length > 1 ? [{ label: 'Entry rule', options: [['', 'Any rule', any] as [string, string, Keep], ...rules] }] : []),
-    { label: 'How it ended', options: [['', 'Any ending', any], ...some((Object.keys(ENDINGS) as Trade['reason'][]).map((id) => [id, ENDINGS[id], (t) => t.reason === id]))] },
-    { label: 'Period', options: [['', 'All dates', any], ['7', 'Last 7 days', (t) => t.entryTime > newest - 7 * 86400], ['30', 'Last 30 days', (t) => t.entryTime > newest - 30 * 86400]] },
+    { label: 'Entry rule', options: [['', 'Any rule', any], ...rules] },
+    { label: 'How it ended', options: [['', 'Any ending', any], ...(Object.keys(ENDINGS) as Trade['reason'][]).map((id): [string, string, Keep] => [id, ENDINGS[id], (t) => t.reason === id])] },
+    { label: 'Period', options: [['', 'All dates', any], ...[1, 3, 7, 14, 30].map(last)] },
   ];
 }
 
@@ -98,7 +98,7 @@ export function tradeList(trades: Trade[], market: MarketId): HTMLElement {
   const count = h('span', { class: 'grow', role: 'status' });
   const more = h('button', { type: 'button', onclick: () => { shown += 20; draw(); } }, 'Show more');
   const narrowed = () => { shown = PAGE; draw(); };
-  const picks = filters.map(({ label, options }) => choice(label, options.map(([id, name]) => [id, name]), narrowed));
+  const picks = filters.map(({ label, options }) => choice(label, options.map(([id, name, keep]) => [id, id ? `${name} (${trades.filter(keep).length})` : name]), narrowed));
   const order = choice('Sort', Object.entries(ORDERS).map(([id, [name]]) => [id, name]), narrowed);
   const reset = h('button', { type: 'button', class: 'link', onclick: () => { for (const p of picks) p.select.value = ''; narrowed(); } }, 'Clear filters');
 
@@ -162,7 +162,7 @@ export function tradeList(trades: Trade[], market: MarketId): HTMLElement {
     reset.hidden = wanted.length === trades.length;
     const inOrder = [...wanted].sort((a, b) => a.entryTime - b.entryTime);
     rows.replaceChildren(...wanted.slice(0, shown).map((t) => row(t, inOrder)));
-    if (!wanted.length) rows.append(h('p', { class: 'muted' }, 'No trade matches these filters.'));
+    if (!wanted.length) rows.append(h('p', { class: 'muted' }, 'No trade fits these filters. Clear one of them to see more.'));
     more.hidden = wanted.length <= shown;
     drawBulk();
   };

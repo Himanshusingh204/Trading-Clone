@@ -36,7 +36,7 @@ export const EXITS = {
       'Final target hit (1:3): close the rest.',
       'If both targets are hit the whole trade makes 1.75 times the risk, because half was closed early.',
     ],
-    measured: 'In testing 63-66% won, slightly below zero after fees',
+    measured: 'In testing 62-66% won, but it still lost a little after fees',
   },
   full: {
     name: 'Hold for 1:3',
@@ -46,7 +46,7 @@ export const EXITS = {
       'Keep the whole position and leave the stop where it is.',
       'Target hit (1:3): close everything.',
     ],
-    measured: 'In testing 34-42% won, slightly above zero after fees, which may be luck',
+    measured: 'In testing 30-43% won, and came out close to zero after fees',
   },
 } satisfies Record<string, Exit>;
 export type ExitId = keyof typeof EXITS;

@@ -26,6 +26,13 @@ export function resample(bars: Candle[], tf: number, market: MarketId): Candle[]
   return out;
 }
 
+/**
+ * NSE sets its closing price in an auction. While that ran from 15:15 (3 Aug to 4 Dec 2026), price feeds filled the
+ * time with candles that never moved. Nobody could trade them, so they are left out.
+ */
+export const withoutAuction = (bars: Candle[], market: MarketId): Candle[] =>
+  market !== 'IN' ? bars : bars.filter((b) => b.high !== b.low || localClock(b.time, market).minute < 15 * 60 + 15);
+
 /** When a bar stops changing: its length, cut short by the market close. */
 export function closeTime(bar: Candle, tf: number, market: MarketId): number {
   const toClose = MARKETS[market].close - localClock(bar.time, market).minute;

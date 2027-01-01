@@ -107,12 +107,15 @@
       </div>
       <div class="bottombar">
         <div class="seg" id="ranges" role="group" aria-label="Date range"></div>
+        <label class="mini">Show <select id="marks"></select></label>
+        <label class="mini">Clock <select id="clock"></select></label>
         <div class="seg" id="player" hidden>
-          <button type="button" id="play"><i data-lucide="play"></i>Play or pause</button>
+          <button type="button" id="play">Play</button>
           <button type="button" id="step"><i data-lucide="skip-forward"></i>Next candle</button>
           <button type="button" id="stop-replay"><i data-lucide="x"></i>Exit replay</button>
         </div>
       </div>
+      <small class="muted" id="marks-note" hidden>Arrows are past test trades: green won, red lost. They are not a call to trade now.</small>
     </section>
 
     <aside class="side" aria-label="Signal and tools">
@@ -150,16 +153,17 @@
         <li class="reveal"><span class="num" aria-hidden="true">3</span><div><h3>Wait for the entry on 15m</h3><p>Switch to 15m and read the strip above the chart. <b>Wait</b> means do nothing; that is the right answer most of the time. On <b>Buy</b> or <b>Sell</b>, use the entry, stop loss and targets shown there and drawn on the chart.</p><button type="button" data-go="plan">Open Signal</button></div></li>
         <li class="reveal"><span class="num" aria-hidden="true">4</span><div><h3>Check the past record</h3><p>See how the same rule did on this symbol before. If it lost money, do not trust that signal.</p><button type="button" data-go="test">Open Past test</button></div></li>
         <li class="reveal"><span class="num" aria-hidden="true">5</span><div><h3>Manage the trade</h3><p>Set the stop loss first. Then follow the <b>exit plan</b> chosen in Settings. <b>Close half early</b>: at target 1 close half, move the stop to your entry price, and let the rest run to 1:3. <b>Hold for 1:3</b>: keep everything and leave the stop alone until the target. Close anything left before the market shuts. To plan your own trade, use the Planner.</p><button type="button" data-go="planner">Open Planner</button></div></li>
-        <li class="reveal"><span class="num" aria-hidden="true">6</span><div><h3>Practise without money</h3><p>A paper trade uses real prices and no money. Judge your results after 30 trades.</p><button type="button" data-go="journal">Open Practice</button></div></li>
+        <li class="reveal"><span class="num" aria-hidden="true">6</span><div><h3>Practise without money</h3><p>A paper trade uses real prices and no money. Aim for 100 trades before you judge; after 30, luck still decides most of the result.</p><button type="button" data-go="journal">Open Practice</button></div></li>
       </ol>
     </section>
 
     <section class="reveal" id="g-chart"><h2>Parts of the chart</h2>
       <div class="cards">
         <article class="reveal"><h3>Ways to look</h3><p><b>All six</b> shows six charts together. The <b>Indicators</b> menu has EMA, RSI, MACD, chart styles and comparison with another symbol. Time ranges from 1D to All are below.</p></article>
-        <article class="reveal"><h3>Entries and exits</h3><p>An <b>arrow</b> is where a past trade began, a <b>dot</b> is where half was closed, and a <b>square</b> is where it ended, with the result in R. These are the same trades as in Past test. Press <b>Show on chart</b> above the chart, or any trade in Past test, to see its stop (red box) and target (green box). Open <b>Why it bought</b> or <b>Why it sold</b> to read the reasons.</p></article>
-        <article class="reveal"><h3>SMC drawings</h3><p>Green boxes are buy zones and red boxes are sell zones: solid edges for order blocks, dashed for gaps. Faint boxes are finished. Lines mark <b>BOS</b>, <b>CHoCH</b> and <b>Sweep</b>. Turn these or the past trades off in the <b>Indicators</b> menu. Renko charts do not show them.</p></article>
-        <article class="reveal"><h3>Reversals</h3><p>A line marked <b>Reversal up</b> or <b>Reversal down</b> starts at the tip of a stretched move and ends at the candle that broke the other way. It appears only after that break, so it is never at the very bottom or top in time. Turn it off in the <b>Indicators</b> menu.</p></article>
+        <article class="reveal"><h3>Lost your place? Press Auto</h3><p>The <b>Auto</b> button on the chart brings it back to the right place and size after you drag or zoom. It is lit while the chart looks after itself. Under the chart, <b>Show</b> picks what is drawn and <b>Clock</b> switches between your time and the exchange's.</p></article>
+        <article class="reveal"><h3>Entries and exits</h3><p>An <b>arrow</b> is where a past trade began, a <b>dot</b> is where half was closed, and a <b>square</b> is where it ended. Green won and red lost; the result in R is beside the arrow. Arrows are history, not a signal to trade now. These are the same trades as in Past test. Press <b>Show on chart</b> above the chart, or any trade in Past test, to see its stop (red box) and target (green box). Open <b>Why it bought</b> or <b>Why it sold</b> to read the reasons.</p></article>
+        <article class="reveal"><h3>SMC drawings</h3><p>Green boxes are buy zones and red boxes are sell zones: solid edges for order blocks, dashed for gaps. Faint boxes are finished. Lines mark <b>BOS</b>, <b>CHoCH</b> and <b>Sweep</b>. They start switched off to keep the chart clear: choose <b>SMC zones</b> or <b>Everything</b> in <b>Show</b> under the chart. Renko charts do not show them.</p></article>
+        <article class="reveal"><h3>Reversals</h3><p>A line marked <b>Reversal up</b> or <b>Reversal down</b> starts at the tip of a stretched move and ends at the candle that broke the other way. It appears only after that break, so it is never at the very bottom or top in time. Choose <b>Reversals</b> in <b>Show</b> under the chart to see them.</p></article>
         <article class="reveal"><h3>Drawing tools</h3><p>Lines, box, text, Fibonacci, long/short position, measure, magnet, undo and redo. For two-click tools, click the start and then the end.</p></article>
         <article class="reveal"><h3>Price alert</h3><p>Pick the bell tool and click a price on the chart. An alert can only ring while the app is open.</p></article>
         <article class="reveal"><h3>Replay</h3><p>Old candles play one by one, so you can practise without seeing what came next. Zones and trades appear only as they would have at that moment.</p></article>
@@ -217,7 +221,7 @@
 
     <section class="reveal" id="g-safety"><h2>What not to do</h2>
       <ul>
-        <li>Do not use real money before at least 30 paper trades.</li>
+        <li>Do not use real money while your results are unproven. Even 100 good paper trades can be luck.</li>
         <li>Do not enter when the app says Sideways, or against the 4h and 1h direction. The Trend reversal rule ignores both, so use it only to practise.</li>
         <li>Do not increase quantity to win back a loss.</li>
         <li>If you are down 2R in a day, stop for that day.</li>

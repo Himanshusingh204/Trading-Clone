@@ -122,3 +122,12 @@ figures quoted in README are from before the quote-time fix, which does not chan
 - [x] Dark theme redone; high contrast, text size and blue/orange colours in Settings. Checked with axe-core from 320px to 1366px.
 - [x] Ready for a free host (`render.yaml`), and published on GitHub. Not deployed yet: needs the user's own account.
 - [ ] Asked for 70-80% winners: reached 63-66%. Next evidence must come from new data or 30+ paper trades, not more tuning.
+
+## Round 13 (1 Jan 2027): right times, right prices, a chart that finds itself
+- [x] Auto button; date ranges show which one is in use; choosing a timeframe puts the chart back in place.
+- [x] One clock for the chart, lists and header, with a choice of your time or the exchange's.
+- [x] Header and list show the same price and change. Index and coin percentages were wrong and are fixed.
+- [x] Past trades: one label each with the result, and a note that they are history. Zones and reversals start switched off.
+- [x] Renko ranges, one strip per indicator, live 1h to weekly candles, "Show only Buy / Sell", Undo after removing drawings, Play/Pause, full-screen messages.
+- [x] More lists, sorting, filters with counts and AI questions.
+- [ ] Trading master plan (TRADING_MASTER_PLAN.md) is waiting for the user's review; its sections 7B to 7D are not built.

@@ -47,7 +47,7 @@ export function steps({ bias, side, waiting, reason, reversal }: Analysis): Step
       fees,
     ];
   }
-  const way = (view: typeof bias.h4) => (!view ? 'not enough history' : view.side ? `${view.side === 'long' ? 'up' : 'down'} (score ${Math.round(view.score)})` : `unclear (score ${Math.round(view.score)}, needs ${TREND_SCORE} and a matching break of structure)`);
+  const way = (view: typeof bias.h4) => (!view ? 'not enough history' : view.side ? `${view.side === 'long' ? 'up' : 'down'} (score ${Math.round(view.score)})` : `not clear yet (score ${Math.round(view.score)}; it needs ${TREND_SCORE} and a break of structure the same way)`);
   const moving = bias.movement >= MIN_MOVEMENT;
   const wanted = bias.side === 'long' ? 'Buy' : 'Sell';
   return [

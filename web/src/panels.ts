@@ -13,6 +13,7 @@ import { shortName } from '../../shared/symbols.ts';
 import { tradingViewUrl } from '../../shared/links.ts';
 import { LISTS } from '../../shared/universe.ts';
 import { getCandles, getQuotes } from './api.ts';
+import { clockShift } from './clock.ts';
 import { $, h, icon } from './dom.ts';
 import { toast } from './toast.ts';
 import { capitalFor, chosenExit, chosenRule, costFor, riskPct as savedRisk } from './state.ts';
@@ -21,7 +22,7 @@ export const price = (v: number) => (Number.isFinite(v) ? money(v) : 'n/a');
 export const signed = (v: number, unit = '') => `${v > 0 ? '+' : ''}${v.toFixed(2)}${unit}`;
 export const tone = (v: number) => (v > 0 ? 'up' : v < 0 ? 'down' : 'muted');
 export const when = (time: number, market: MarketId) =>
-  new Date((time + tzOffset(time, market)) * 1000).toLocaleString('en-GB', { timeZone: 'UTC', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+  new Date((time + clockShift(time, market)) * 1000).toLocaleString('en-GB', { timeZone: 'UTC', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 export const VERDICT = { long: 'Buy setup', short: 'Sell setup', wait: 'Wait' } as const;
 
@@ -138,7 +139,7 @@ export function renderPlan(data: SymbolData, a: Analysis, state: Freshness, onPa
     h('button', { type: 'button', onclick: () => onPrompt(prompted) }, 'Copy AI prompt for a plan'),
     prompted,
     h('p', {}, h('a', { href: tradingViewUrl(data.symbol), target: '_blank', rel: 'noreferrer' }, 'Open on TradingView')),
-    h('p', { class: 'muted' }, `Signals lose often; this is not investment advice. Last price ${when(lastBar, data.market)} exchange time.`),
+    h('p', { class: 'muted' }, `Signals lose often; this is not investment advice. Last price ${when(lastBar, data.market)}.`),
   );
 }
 
@@ -174,7 +175,9 @@ export function renderWatchlist(market: MarketId, source: string, symbols: strin
         ? h('button', { type: 'button', class: 'icon', 'aria-label': `Remove ${symbol}`, onclick: () => change(symbols.filter((s) => s !== symbol)) }, icon(Trash2))
         : h('button', { type: 'button', class: 'icon', 'aria-label': `Add ${symbol} to my list`, disabled: symbols.includes(symbol), onclick: () => change([...symbols, symbol]) }, icon(Plus)),
     );
+    let moved = 0;
     const price_ = (value: number, pct: number) => {
+      moved = pct;
       last.textContent = price(value);
       move.textContent = signed(pct, '%');
       move.className = tone(pct);
@@ -190,10 +193,10 @@ export function renderWatchlist(market: MarketId, source: string, symbols: strin
       call.title = state === 'live' ? analysis.reason : `${NOT_LIVE[state]}: last read, not actionable.`;
       lastCalls.set(`${source}:${chosenRule()}:${symbol}`, { text: call.textContent, cls: call.className, title: call.title });
     }).catch(() => (last.textContent = 'n/a'));
-    return { symbol, row, box, price: price_, signal, last };
+    return { symbol, row, box, price: price_, signal, last, moved: () => moved };
   });
 
-  if (own) rows.forEach((r) => void r.signal());
+  if (own) rows.forEach((r) => void r.signal().then(() => { filter(); arrange(); }));
   else if (source !== 'demo') {
     getQuotes(shown).then((quotes) => {
       for (const r of rows) {
@@ -201,6 +204,7 @@ export function renderWatchlist(market: MarketId, source: string, symbols: strin
         if (q) r.price(q.last, q.pct);
         else r.last.textContent = 'n/a';
       }
+      arrange();
     }).catch(() => rows.forEach((r) => (r.last.textContent = 'n/a')));
   }
 
@@ -213,8 +217,24 @@ export function renderWatchlist(market: MarketId, source: string, symbols: strin
 
   const pick = h('select', { 'aria-label': 'Which list' }, Object.keys(lists).map((name) => h('option', { value: name, selected: name === chosen }, `${name} (${lists[name].length})`)));
   pick.addEventListener('change', () => { chosen = pick.value; renderWatchlist(market, source, symbols, open, change, current); });
+  const sort = h('select', { 'aria-label': 'Sort the list' }, Object.entries({ list: 'In list order', up: 'Biggest rise first', down: 'Biggest fall first', name: 'A to Z' }).map(([id, name]) => h('option', { value: id, selected: id === sorted }, name)));
+  sort.addEventListener('change', () => { sorted = sort.value; arrange(); });
+  const arrange = () => {
+    const by: Record<string, (a: (typeof rows)[number], b: (typeof rows)[number]) => number> = { up: (a, b) => b.moved() - a.moved(), down: (a, b) => a.moved() - b.moved(), name: (a, b) => shortName(a.symbol).localeCompare(shortName(b.symbol)) };
+    const order = by[sorted] ? [...rows].sort(by[sorted]) : rows;
+    const now = [...$('watch').querySelectorAll('.watch-row')];
+    // Moving a row takes the keyboard off it, so they move only when the order really changed.
+    if (now.length === order.length && order.some((r, i) => r.row !== now[i])) none.after(...order.map((r) => r.row));
+  };
   const only = h('input', { type: 'checkbox', checked: onlyCalls });
-  const filter = () => rows.forEach((r) => (r.row.hidden = only.checked && !/Buy|Sell/.test(r.row.querySelector('.chip')!.textContent!)));
+  const none = h('p', { class: 'muted', role: 'status' });
+  const filter = () => {
+    const calls = rows.map((r) => r.row.querySelector('.chip')!.textContent!);
+    rows.forEach((r, i) => (r.row.hidden = only.checked && !/Buy|Sell/.test(calls[i])));
+    none.hidden = !only.checked || rows.some((r) => !r.row.hidden);
+    none.textContent = calls.every((c) => !c) ? 'This list has not been checked yet. Press "Find Buy / Sell in this list".'
+      : calls.some((c) => !c) ? 'Still checking this list…' : 'No Buy or Sell in this list right now. That is normal: most of the time the answer is to wait.';
+  };
   only.addEventListener('change', () => { onlyCalls = only.checked; filter(); drawBulk(); });
 
   // Ticking several at once: remove them from my list, or add them to it.
@@ -264,21 +284,25 @@ export function renderWatchlist(market: MarketId, source: string, symbols: strin
 
   $('watch').replaceChildren(
     h('h3', {}, `Stocks: ${MARKETS[market].label}`),
-    pick,
+    pick, sort,
     own ? '' : scan,
     h('label', { class: 'check' }, only, 'Show only Buy / Sell'),
     rows.length ? choose : '', bulk,
+    none,
     ...rows.map((r) => r.row),
     !own || symbols.includes(current) ? '' : h('button', { type: 'button', onclick: () => change([...symbols, current]) }, icon(Plus), `Add ${shortName(current)}`),
   );
   show();
+  arrange();
 }
 
+let sorted = 'list';
 /** Whether the stock list is showing its tick boxes. */
 let selecting = false;
 
-/** Last price and change from the previous session's close. */
+/** Last price and change: the provider's own figures, or from the candles when it gives none. */
 export function analyzeDayChange(d: SymbolData) {
+  if (d.quote) return { ...d.quote, diff: d.quote.last - d.quote.last / (1 + d.quote.pct / 100) };
   const last = d.five.at(-1)?.close ?? NaN;
   const day = (t: number) => Math.floor((t + tzOffset(t, d.market)) / 86400);
   const today = day(d.five.at(-1)?.time ?? 0);

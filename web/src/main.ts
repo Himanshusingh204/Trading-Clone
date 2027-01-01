@@ -20,15 +20,16 @@ import { createAlerts } from './alerts.ts';
 import { bindCallBar } from './callbar.ts';
 import { findSymbols, getCandles, getConfig } from './api.ts';
 import type { ChartStyle, Toggle } from './chart.ts';
-import { bindChartControls, clearCharts, drawCharts, dropTrade, layerSwitch, stopReplay, tickCharts } from './chartview.ts';
+import { bindChartControls, clearCharts, drawCharts, dropTrade, layerSwitch, locate, stopReplay, tickCharts } from './chartview.ts';
 import { setupCoach } from './coach.ts';
+import { bindClock } from './clock.ts';
 import { bindDisplay } from './display.ts';
 import { $, h } from './dom.ts';
 import { bindDrawingTools, forgetUndone } from './drawing.ts';
 import { renderMarkets } from './explore.ts';
 import { startLive } from './live.ts';
 import { addPaperTrade, renderJournal, settleAll } from './journal.ts';
-import { VERDICT, price, read, renderPlan, renderWatchlist } from './panels.ts';
+import { VERDICT, price, read, renderPlan, renderWatchlist, when } from './panels.ts';
 import { openPastTest, renderBacktest } from './pasttest.ts';
 import { renderPlanner } from './planner.ts';
 import { drawQuote } from './quote.ts';
@@ -39,12 +40,13 @@ import { suggestions } from './search.ts';
 import { chosenExit, current, market, press, save, state, stored } from './state.ts';
 import { stream } from './stream.ts';
 import { notify, toast } from './toast.ts';
-import { tradeEvents } from './trades.ts';
+import { closeTrade, tradeEvents } from './trades.ts';
 import { drawTradingView } from './tradingview.ts';
 
 const alerts = createAlerts(() => state.source, notice);
 let coach: ReturnType<typeof setupCoach>;
 let syncCallBar = () => '';
+let syncClock = () => {};
 /** Gives the open Planner the newest reading. */
 let plannerLive: ReturnType<typeof renderPlanner> | undefined;
 let tradingViewOn = false;
@@ -106,10 +108,12 @@ function ownChart() {
 function showPlan(plan: Plan) {
   ownChart();
   dropTrade();
+  stopReplay();
   current.preview = plan;
   state.layout = 'single';
   setView('chart');
   drawCharts();
+  locate();
 }
 
 function viewFrame(tf: number) {
@@ -120,6 +124,7 @@ function viewFrame(tf: number) {
   // On a computer the chart is already beside the tab being read.
   if (onPhone()) setView('chart');
   drawCharts();
+  locate();
 }
 
 const onPhone = () => matchMedia('(max-width: 900px)').matches;
@@ -264,6 +269,7 @@ async function load(symbol = state.symbol, quiet = false) {
   }
   drawTradingView(tradingViewOn, state.symbol);
   press($('markets'), 'market', market());
+  syncClock();
   $<HTMLInputElement>('symbol').value = symbol;
   if (!quiet) notice('');
   if (switching) clearScreen(symbol);
@@ -313,7 +319,7 @@ function keepOldPrices(reason: string) {
   drawSignal(true, false);
   plannerLive?.(current.live, current.analysis!);
   updateSmc();
-  const upTo = last ? new Date(last.time * 1000).toLocaleString([], { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'earlier';
+  const upTo = last ? when(last.time, data.market) : 'earlier';
   notice(`Could not refresh (${reason}). Showing prices up to ${upTo}.`);
 }
 
@@ -355,6 +361,20 @@ function redrawColours() {
   drawCharts();
   if (openPage() === 'markets') showPage('markets');
   drawPastTest();
+}
+
+/** Every time on screen follows the chosen clock. */
+function redrawTimes() {
+  drawCharts();
+  if (!current.data) return;
+  drawQuote(current.data);
+  drawPastTest();
+  drawSmc();
+  drawSignal(false, false);
+  drawPlanner();
+  if (document.body.dataset.view === 'journal') void renderJournal();
+  // The bar of an opened trade holds times too, so it closes rather than show old ones.
+  closeTrade();
 }
 
 function bindHeader() {
@@ -508,7 +528,7 @@ function askForKey(reason: string) {
 function welcome() {
   if (stored('welcomed', false)) return;
   save('welcomed', true);
-  toast('New here? Press "?" at the top for a 2-minute guide.');
+  toast('Welcome! New here? Press "?" at the top for a 2-minute guide.');
 }
 
 function start() {
@@ -521,6 +541,7 @@ function start() {
   bindIndicators();
   syncCallBar = bindCallBar(ruleChanged);
   bindChartControls();
+  syncClock = bindClock(redrawTimes);
   bindDrawingTools({
     addAlert: (level, last) => alerts.add(state.symbol, level, last),
     openPlanner: (plan) => { current.preview = plan; drawPlanner(plan); setView('planner'); drawCharts(); },

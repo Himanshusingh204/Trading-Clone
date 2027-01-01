@@ -1,9 +1,10 @@
 import { MARKETS, marketOf } from '../shared/markets.ts';
 import { demoCandles } from '../shared/demo.ts';
-import { resample } from '../shared/resample.ts';
-import type { Candle, SymbolData } from '../shared/types.ts';
+import { dayChange } from '../shared/chartdata.ts';
+import { resample, withoutAuction } from '../shared/resample.ts';
+import type { Candle, Quote, SymbolData } from '../shared/types.ts';
 
-import { binanceBars, binancePair } from './binance.ts';
+import { binanceBars, binancePair, binanceQuotes } from './binance.ts';
 import { brokerBars } from './brokers.ts';
 import { UserError } from './errors.ts';
 
@@ -35,7 +36,7 @@ async function yahoo(symbol: string, interval: '5m' | '60m', range: string) {
     bars.push({ time, open, high, low, close, volume: q.volume?.[i] ?? 0 });
   });
   const quoteTime = Number(result.meta?.regularMarketTime) || undefined;
-  return { bars, quoteTime, name: String(result.meta?.longName ?? result.meta?.shortName ?? symbol) };
+  return { bars: withoutAuction(bars, marketOf(symbol)), price: Number(result.meta?.regularMarketPrice) || undefined, quoteTime, name: String(result.meta?.longName ?? result.meta?.shortName ?? symbol) };
 }
 
 /** Official US data (IEX feed) with your own free Alpaca keys. */
@@ -78,22 +79,22 @@ async function load(symbol: string, source: ProviderId): Promise<SymbolData> {
       return { ...us, source, name: us.name.endsWith('(Binance)') ? us.name : `${us.name} (via Yahoo)` };
     }
     const [five, hour] = await Promise.all([brokerBars(source, symbol, 5), brokerBars(source, symbol, 60)]);
-    return { ...base, name: five.name, five: resample(five.bars, 5, market), hour: resample(hour.bars, 60, market) };
+    return { ...base, name: five.name, five: resample(withoutAuction(five.bars, market), 5, market), hour: resample(withoutAuction(hour.bars, market), 60, market) };
   }
   const pair = source === 'yahoo' ? binancePair(symbol) : null;
   if (pair) {
     try {
-      const [five, hour] = await Promise.all([binanceBars(pair, '5m', 20), binanceBars(pair, '1h', 365)]);
-      return { ...base, name: `${symbol.slice(0, -4)} / USDT (Binance)`, quoteTime: base.asOf, five, hour };
+      const [five, hour, quote] = await Promise.all([binanceBars(pair, '5m', 20), binanceBars(pair, '1h', 365), quoteOf(symbol)]);
+      return { ...base, quote, name: `${symbol.slice(0, -4)} / USDT (Binance)`, quoteTime: base.asOf, five, hour };
     } catch {
       // Not listed there, or unreachable: Yahoo below still works.
     }
   }
-  const [five, hour] = source === 'alpaca'
-    ? await Promise.all([alpaca(symbol, '5Min', 85), alpaca(symbol, '1Hour', 365)])
-    : await Promise.all([yahoo(symbol, '5m', '60d'), yahoo(symbol, '60m', '1y')]);
+  const [five, hour, quote] = source === 'alpaca'
+    ? await Promise.all([alpaca(symbol, '5Min', 85), alpaca(symbol, '1Hour', 365), undefined])
+    : await Promise.all([yahoo(symbol, '5m', '60d'), yahoo(symbol, '60m', '1y'), quoteOf(symbol)]);
   // Cleaning here keeps every consumer on in-session, grid-aligned bars.
-  return { ...base, name: five.name, quoteTime: five.quoteTime, five: resample(five.bars, 5, market), hour: resample(hour.bars, 60, market) };
+  return { ...base, quote, name: five.name, quoteTime: five.quoteTime, five: resample(five.bars, 5, market), hour: resample(hour.bars, 60, market) };
 }
 
 const cache = new Map<string, { at: number; data: Promise<SymbolData> }>();
@@ -115,7 +116,7 @@ export function getSymbol(symbol: string, source: ProviderId): Promise<SymbolDat
   return data;
 }
 
-export interface Latest { bars: Candle[]; quoteTime?: number }
+export interface Latest { bars: Candle[]; quoteTime?: number; price?: number }
 
 const latest = new Map<string, { at: number; data: Promise<Latest> }>();
 
@@ -123,10 +124,10 @@ async function loadLatest(symbol: string, source: ProviderId): Promise<Latest> {
   const market = marketOf(symbol);
   const pair = source !== 'alpaca' ? binancePair(symbol) : null;
   if (pair) return { bars: await binanceBars(pair, '5m', 0.01), quoteTime: Math.floor(Date.now() / 1000) };
-  const result = (source === 'upstox' || source === 'fyers') && market === 'IN'
+  const result: Latest = (source === 'upstox' || source === 'fyers') && market === 'IN'
     ? await brokerBars(source, symbol, 5, process.env, true)
     : source === 'alpaca' ? await alpaca(symbol, '5Min', 5) : await yahoo(symbol, '5m', '1d');
-  return { bars: resample(result.bars.slice(-12), 5, market), quoteTime: result.quoteTime };
+  return { bars: resample(result.bars.slice(-12), 5, market), quoteTime: result.quoteTime, price: result.price };
 }
 
 /** Only the newest candles, small enough to ask for every few seconds. */
@@ -159,20 +160,32 @@ export async function searchSymbols(query: string): Promise<Match[]> {
     .map((r: any) => ({ symbol: r.symbol, name: String(r.longname ?? r.shortname ?? r.symbol) }));
 }
 
-export interface Quote { last: number; pct: number }
+const quoteOf = (symbol: string) => getQuotes([symbol]).then((q): Quote | undefined => q[symbol], () => undefined);
 
 /** Price and day change for many symbols at once, for browsing lists. */
 export async function getQuotes(symbols: string[]): Promise<Record<string, Quote>> {
   const wanted = [...new Set(symbols)].filter((s) => SYMBOL_RE.test(s)).slice(0, 60);
   const out: Record<string, Quote> = {};
-  // Yahoo accepts at most 20 symbols a call.
-  for (let i = 0; i < wanted.length; i += 20) {
-    const batch = wanted.slice(i, i + 20).map(encodeURIComponent).join(',');
-    const json = await getJson(`https://query1.finance.yahoo.com/v8/finance/spark?symbols=${batch}&range=1d&interval=1d`, { 'User-Agent': 'Mozilla/5.0' });
-    for (const [symbol, q] of Object.entries<any>(json)) {
-      const last = Number(q?.fulldayPrice ?? q?.close?.at(-1));
-      const previous = Number(q?.chartPreviousClose);
-      if (last > 0 && previous > 0) out[symbol] = { last, pct: (last / previous - 1) * 100 };
+  // Coin charts come from Binance, so their prices must too.
+  const coins = wanted.filter(binancePair);
+  if (coins.length) {
+    const found = await binanceQuotes(coins.map((s) => binancePair(s)!)).catch(() => null);
+    for (const s of coins) if (found?.has(binancePair(s)!)) out[s] = found.get(binancePair(s)!)!;
+  }
+  // Yahoo's ready-made "change" uses an old close for some symbols, so it is worked out from the daily closes.
+  // Futures have no daily closes there; for those its own previous close is right.
+  for (const range of ['5d', '1d']) {
+    const left = wanted.filter((s) => !out[s]);
+    // At most 20 symbols a call.
+    for (let i = 0; i < left.length; i += 20) {
+      const batch = left.slice(i, i + 20).map(encodeURIComponent).join(',');
+      const json = await getJson(`https://query1.finance.yahoo.com/v8/finance/spark?symbols=${batch}&range=${range}&interval=1d`, { 'User-Agent': 'Mozilla/5.0' });
+      for (const [symbol, q] of Object.entries<any>(json)) {
+        const last = Number(q?.fulldayPrice ?? q?.close?.at(-1));
+        const previous = Number(q?.chartPreviousClose);
+        const change = range === '5d' ? dayChange(q?.timestamp ?? [], q?.close ?? []) : last > 0 && previous > 0 ? { last, pct: (last / previous - 1) * 100 } : null;
+        if (change) out[symbol] = change;
+      }
     }
   }
   return out;

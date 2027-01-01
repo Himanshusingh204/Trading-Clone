@@ -1,5 +1,5 @@
 import type { CoachReport } from '../../shared/coach.ts';
-import type { Candle, SymbolData } from '../../shared/types.ts';
+import type { Candle, Quote, SymbolData } from '../../shared/types.ts';
 
 // A "+" in a link is read as a space, and keys made by a host can hold one.
 const fromLink = new URLSearchParams(location.hash.slice(1)).get('key')?.replaceAll(' ', '+');
@@ -29,10 +29,10 @@ export const getCandles = (symbol: string, source: string) =>
   call<SymbolData>(`/api/candles?symbol=${encodeURIComponent(symbol)}&source=${source}`);
 
 export const getLatest = (symbol: string, source: string) =>
-  call<{ bars: Candle[]; quoteTime?: number }>(`/api/latest?symbol=${encodeURIComponent(symbol)}&source=${source}`);
+  call<{ bars: Candle[]; quoteTime?: number; price?: number }>(`/api/latest?symbol=${encodeURIComponent(symbol)}&source=${source}`);
 
 export const askCoach = (body: object) =>
   call<CoachReport>('/api/coach', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
 export const getQuotes = (symbols: readonly string[]) =>
-  call<Record<string, { last: number; pct: number }>>(`/api/quotes?symbols=${encodeURIComponent(symbols.join(','))}`);
+  call<Record<string, Quote>>(`/api/quotes?symbols=${encodeURIComponent(symbols.join(','))}`);

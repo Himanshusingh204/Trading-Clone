@@ -8,6 +8,9 @@ export interface Candle {
   volume: number;
 }
 
+/** Last price and its change in percent: since the previous close, or over 24 hours for coins. */
+export interface Quote { last: number; pct: number }
+
 export type MarketId = 'IN' | 'US' | 'GL';
 export type Side = 'long' | 'short';
 
@@ -26,4 +29,6 @@ export interface SymbolData extends Feed {
   asOf: number;
   /** Time of the provider's latest quote; delayed feeds lag the clock. */
   quoteTime?: number;
+  /** The provider's own price and change. After the close this is the official closing price, which no candle holds. */
+  quote?: Quote;
 }

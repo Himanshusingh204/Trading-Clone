@@ -90,14 +90,14 @@ New to trading? Press **?** for a short guide.
 | Stocks (left) | Your list with Buy, Sell or Wait; NIFTY 50, banks, indices, US stocks and ETFs; suggestions while typing; **Select several** to add or remove many |
 | Markets page | Indices, gainers, losers, crypto, metals, currencies; heatmap, screener, economic calendar, news and company results (TradingView widgets) |
 | Markets | NSE, US, and "Crypto+Gold" (coins, gold, silver, oil) |
-| Chart | W, D, 4h to 5m; 1D to All ranges; candles, Heikin Ashi, bars, line, area; all six side by side |
+| Chart | W, D, 4h to 5m; 1D to All ranges; eight chart styles; all six side by side. **Auto** brings a dragged or zoomed chart back to the right place. **Clock**: your time or the exchange's |
 | Chart tools | Trend line, ray, horizontal and vertical line, box, text, Fibonacci, long/short position, measure, price alert, magnet, hide, undo/redo, save picture, send to AI |
 | Replay | Past candles one at a time, future hidden |
-| Indicators | EMA 20/50/200, Bollinger, VWAP, Supertrend, volume, RSI, MACD |
+| Indicators | EMA 20/50/200, Bollinger, VWAP, Supertrend, volume, RSI, MACD, Stochastic, ADX, Donchian, each in its own strip |
 | Signal | Buy, Sell or Wait with five checks, entry, stop and targets; hidden when the market is closed |
 | Exit plan | In Settings: close half early, or hold everything for 1:3. Every page follows it; Past test shows both |
 | SMC | Pick the entry rule used on every page (order block, fair value gap, liquidity sweep, all three, or trend reversal), see the SMC map of 4h, 1h and 15m, and back-test each rule |
-| On the chart | SMC zones, BOS, CHoCH, sweeps and reversals; past trades from entry arrow to exit square. Each can be turned off in Indicators |
+| On the chart | SMC zones, BOS, CHoCH, sweeps and reversals; past trades from entry arrow (green won, red lost) to exit square. Pick what you see with **Show** under the chart |
 | Planner | Your own entry, stop and target: quantity, possible loss and gain, break-even win rate, a four-point check before practising; price alerts |
 | AI plan | "Ask AI to make a plan" on the Signal tab; impossible or far-off AI prices are flagged |
 | AI help | Ready prompts for ChatGPT, or review a chart picture |
@@ -115,18 +115,22 @@ Measured on 1 Jan 2027 with the app's own back-test. Costs: 0.1% (India), 0.05% 
 |---|---|---|---|---|
 | 60 days, 52 symbols | Old Signal rule | 7,572 | 43% | -0.07R |
 | | Old SMC rules | 10,126 | 25-28% | -0.12R to -0.20R |
-| | **Now, close half early** | 817 | **63%** | -0.05R |
-| | **Now, hold for 1:3** | 727 | **42%** | +0.08R |
+| | **Now, close half early** | 809 | **63%** | -0.05R |
+| | **Now, hold for 1:3** | 722 | **42%** | +0.08R |
 | 400 days, 4 coins | Old Signal rule | 10,892 | 41% | -0.08R |
 | | Old SMC rules | 15,092 | 20-22% | -0.14R to -0.19R |
 | | **Now, close half early** | 1,239 | **66%** | -0.02R |
 | | **Now, hold for 1:3** | 1,064 | **34%** | +0.06R |
+| 60 days, 33 **new** symbols | Now, close half early | 385 | 62% | -0.05R |
+| | Now, hold for 1:3 | 359 | 42% | -0.01R |
+| 400 days, 5 **new** coins | Now, close half early | 1,820 | 62% | -0.10R |
+| | Now, hold for 1:3 | 1,555 | 30% | -0.02R |
 
 The separate **Trend reversal** rule did worse: on 33 stocks it had never seen, 52% winners and -0.11R per trade after costs.
 On 5 new coins it came out level (+0.03R). Use it to study turns, not to trade them.
 
 - More winners and far fewer trades, but still **no proven edge**: after costs the result is about zero.
-- Part of the higher win rate comes from closing half early, which makes many wins small. Holding for 1:3 wins less often but averaged slightly more; that gap is small enough to be luck. Judge by "Average per trade".
+- Part of the higher win rate comes from closing half early, which makes many wins small. Holding for 1:3 wins less often but averaged slightly more; its small profit was gone on symbols not used to choose the rules. Judge by "Average per trade".
 - 70-80% winners with a full 1:3 target did not appear in any version tested. Do not believe a tool that promises it.
 
 Treat it as a way to learn discipline, and paper-trade first.

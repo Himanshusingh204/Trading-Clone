@@ -29,7 +29,7 @@ export const state = {
   layout: stored<'grid' | 'single'>('view', 'single'),
   tf: stored<number>('tf', 15 satisfies Timeframe),
   toggles: new Set(stored<Toggle[]>('toggles', ['ema20', 'ema50', 'volume'])),
-  layers: new Set(stored<Layer[]>('drawn', ['smc', 'trades', 'turns'])),
+  layers: new Set(stored<Layer[]>('marks', ['trades'])),
   watch: { ...DEFAULT_SYMBOLS, ...stored<Partial<Record<MarketId, string[]>>>('watch', {}) } as Record<MarketId, string[]>,
   style: stored<ChartStyle>('style', 'candles'),
   drawings: stored<Record<string, Drawing[]>>('drawings', {}),

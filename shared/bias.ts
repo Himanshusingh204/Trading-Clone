@@ -68,8 +68,8 @@ export function biasReader(feed: Feed, market: MarketId): (now: number) => Bias 
     const movement = moves[at] ?? NaN;
     const none = (state: Bias['state'], reason: string): Bias => ({ side: null, state, h4, h1, movement, reason });
     if (!h4 || !h1 || Number.isNaN(movement)) return none('no history', 'Not enough 4h and 1h history to judge direction.');
-    if (movement < MIN_MOVEMENT) return none('sideways', 'Sideways market: 1h is moving back and forth without getting anywhere. No entry.');
-    if (!h4.side || h4.side !== h1.side) return none('mixed', `No clear direction: 4h is ${word(h4.side)}, 1h is ${word(h1.side)}. Both must point the same way.`);
+    if (movement < MIN_MOVEMENT) return none('sideways', 'The market is going sideways: 1h moves back and forth without getting anywhere. No entry for now.');
+    if (!h4.side || h4.side !== h1.side) return none('mixed', `4h is ${word(h4.side)} and 1h is ${word(h1.side)}. Wait until both point the same way.`);
     return { side: h4.side, state: 'trend', h4, h1, movement, reason: `4h and 1h both point ${word(h4.side)}, so only ${h4.side === 'long' ? 'Buy' : 'Sell'} entries count.` };
   };
 }

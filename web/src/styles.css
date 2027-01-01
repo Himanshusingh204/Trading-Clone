@@ -160,7 +160,7 @@ main { flex: 1; display: grid; grid-template-columns: 250px minmax(0, 1fr) 340px
 .quote { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--s3); min-width: 0; white-space: nowrap; }
 .quote small { order: -1; font-size: calc(14px * var(--text)); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
 .quote b { font-size: calc(18px * var(--text)); font-weight: 600; }
-.origin { flex-basis: 100%; font-size: calc(12px * var(--text)); color: var(--muted); }
+.origin { flex-basis: 100%; white-space: normal; font-size: calc(12px * var(--text)); color: var(--muted); }
 .callbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); padding: var(--s2) var(--s3); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); flex: none; }
 .call-body { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
 .call-body > p { flex: 1 1 220px; font-weight: 600; }
@@ -205,6 +205,8 @@ main { flex: 1; display: grid; grid-template-columns: 250px minmax(0, 1fr) 340px
 @media (min-width: 901px) and (max-width: 1150px) and (pointer: fine) { .tools { gap: 1px; } .tools > button, .tools summary { width: 28px; min-width: 0; } .tools hr { margin-inline: 1px; } }
 .fly > .pop { left: 0; right: auto; gap: var(--s1); padding: 6px; }
 .fly .pop button { justify-content: flex-start; gap: var(--s2); padding: 0 10px; white-space: nowrap; }
+.mini { display: flex; align-items: center; gap: var(--s2); font-size: calc(14px * var(--text)); color: var(--muted); }
+.mini select { color: var(--ink); min-height: 34px; padding-block: 3px; max-width: 46vw; }
 .bottombar { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; justify-content: space-between; }
 
 .charts { flex: 1; min-width: 0; min-height: 0; display: grid; gap: var(--s2); }
@@ -219,6 +221,11 @@ main { flex: 1; display: grid; grid-template-columns: 250px minmax(0, 1fr) 340px
 .ohlc, .hint { position: absolute; left: var(--s2); z-index: 3; display: flex; gap: var(--s2); font-size: calc(12px * var(--text)); color: var(--muted); pointer-events: none; }
 .ohlc { top: 40px; right: 72px; flex-wrap: wrap; row-gap: 0; }
 .ohlc b { font-weight: 600; }
+/* Clear of the price scale on the right and the dates below. */
+.tile > .locate { position: absolute; z-index: 4; right: 84px; bottom: 38px; min-height: 30px; padding: 2px var(--s3); font-size: calc(13px * var(--text)); font-weight: 600; border-color: var(--edge); background: var(--surface); box-shadow: var(--shadow); }
+.tile > .locate[aria-pressed='true'] { background: var(--on); }
+.tile > .locate[aria-pressed='false'] { background: var(--brand); border-color: var(--brand); color: var(--bg); }
+.two-scales > :is(.tag, .ohlc, .hint) { left: 76px; }
 .hint { top: 60px; color: var(--ink); font-weight: 600; }
 .hint:not(:empty) { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: var(--s1) var(--s2); }
 .note { position: absolute; z-index: 5; left: var(--s2); top: 84px; width: 220px; }
@@ -458,6 +465,8 @@ button.board-row:hover { background: var(--surface-2); }
   .top { gap: var(--s1); padding-inline: 6px; }
   .seg button { padding-inline: 6px; }
   #tfs { overflow-x: auto; }
+  .mini { width: 100%; }
+  .mini select { flex: 1; min-width: 0; max-width: none; }
   #tfs button { flex: none; min-width: 44px; }
 }
 
@@ -467,6 +476,7 @@ button.board-row:hover { background: var(--surface-2); }
   .menu > summary, .seg button, .tools button, .tools summary { min-height: 44px; }
   .menu > summary, button.icon, .tools > button, .tools summary, .watch-row > .icon { min-width: 44px; }
   .tile > .tag { min-height: 32px; }
+  .tile > .locate { min-height: 44px; }
   summary { min-height: 32px; align-content: center; }
   input, select, textarea, .search input { font-size: calc(16px * var(--text)); }
   label.check, .pick { min-height: 44px; min-width: 44px; }

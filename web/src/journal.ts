@@ -95,7 +95,7 @@ export async function renderJournal() {
         h('li', {}, h('b', {}, 'Wait for a setup. '), 'When Signal says Buy or Sell, press "Practice this trade".'),
         h('li', {}, h('b', {}, 'Or plan your own. '), 'Write entry, stop and target in the Planner and tick the four checks.'),
         h('li', {}, h('b', {}, 'Come back here. '), 'The app fills it and closes it from real candles, using the exit plan that was chosen in Settings when you added it.'),
-        h('li', {}, h('b', {}, 'After 30 trades '), 'compare your result with the Past test.'),
+        h('li', {}, h('b', {}, 'After 100 trades '), 'compare your result with the Past test. Fewer than that is mostly luck.'),
       ),
       go('plan', 'See the Signal', 'primary'),
       go('planner', 'Open the Planner'),

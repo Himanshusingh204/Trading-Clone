@@ -87,6 +87,41 @@ try {
   await click('[data-market=IN]');
   await until('back to India', `$('#quote')?.textContent.includes('NIFTY')`);
 
+  // Dragging ends Auto; pressing it, or a date range, puts the chart back.
+  const auto = () => run(`return $('#charts .locate').getAttribute('aria-pressed');`);
+  const drag = async () => {
+    const { x, y } = await run(`const r = $('#charts .canvas').getBoundingClientRect(); return { x: r.left + 300, y: r.top + 120 };`);
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
+    for (let i = 1; i <= 8; i++) await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x + i * 40, y: y + i * 10, button: 'left', buttons: 1 });
+    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x + 320, y: y + 80, button: 'left', clickCount: 1 });
+  };
+  assert.equal(await auto(), 'true');
+  await drag();
+  assert.equal(await auto(), 'false', 'dragging turns Auto off');
+  await click('#charts .locate');
+  assert.equal(await auto(), 'true', 'Auto is back on');
+  await run(`[...document.querySelectorAll('#ranges button')].find((b) => b.textContent === '5D').click();`);
+  assert.equal(await run(`return $('#ranges [aria-pressed=true]').textContent + $('#tfs [aria-pressed=true]').dataset.tf;`), '5D30');
+  await click('#tfs [data-tf="15"]');
+  assert.equal(await run(`return $('#ranges [aria-pressed=true]');`), null, 'another timeframe ends the date range');
+  // Times follow the chosen clock everywhere.
+  const shownAt = () => run(`return $('#quote .origin').textContent;`);
+  const clock = (id) => run(`const pick = $('#clock'); pick.value = '${id}'; pick.dispatchEvent(new Event('change'));`);
+  await click('[data-market=US]');
+  await until('a US stock', `/\\d\\d:\\d\\d/.test($('#quote .origin')?.textContent) && $('#clock').options[1].text.includes('New York')`);
+  const mine = await shownAt();
+  await clock('exchange');
+  // On a computer that is itself on New York time both are the same.
+  if (Math.abs(new Date() - new Date(new Date().toLocaleString('en-US', { timeZone: 'America/New_York' }))) > 60_000) assert.notEqual(await shownAt(), mine, 'exchange time');
+  await clock('mine');
+  assert.equal(await shownAt(), mine);
+  // An empty filtered list says why.
+  await run(`[...document.querySelectorAll('#watch .check input')].find((b) => b.parentElement.textContent.includes('Show only')).click();`);
+  await until('filtered list answers', `$('#watch .watch-row:not([hidden])') || /normal|No Buy/.test($('#watch').textContent)`);
+  await run(`[...document.querySelectorAll('#watch .check input')].find((b) => b.parentElement.textContent.includes('Show only')).click();`);
+  await click('[data-market=IN]');
+  await until('India after the clock test', `$('#quote')?.textContent.includes('NIFTY')`);
+
   await click('#compare');
   await until('six charts', `document.querySelectorAll('#charts .tile').length === 6`);
   await click('#compare');
@@ -113,8 +148,9 @@ try {
   await run(`[...document.querySelectorAll('#smc button')].find((b) => b.textContent.startsWith('Test on')).click();`);
   await until('SMC back-test', `document.querySelectorAll('#smc tbody tr').length === 6`);
   assert.equal(await run(`return document.querySelectorAll('#smc-map .smc-map').length;`), 3, 'SMC map for 4h, 1h and 15m');
+  await run(`const pick = $('#marks'); pick.value = 'all'; pick.dispatchEvent(new Event('change'));`);
   await run(`$('#smc [data-layer=smc]').click();`);
-  assert.equal(await run(`return $('#toggles [data-layer=smc]').checked || localStorage.getItem('drawn').includes('smc');`), false, 'the SMC layer switch is shared and saved');
+  assert.equal(await run(`return $('#toggles [data-layer=smc]').checked || localStorage.getItem('marks').includes('smc');`), false, 'the SMC layer switch is shared and saved');
   await run(`$('#toggles [data-layer=smc]').click();`);
   await click('.tabs [data-view=planner]');
   await until('what-if cards', `document.querySelectorAll('.scenario').length === 2`);

@@ -1,4 +1,6 @@
+import { followHour } from '../../shared/chartdata.ts';
 import type { SymbolData } from '../../shared/types.ts';
+import { moveQuote } from './quote.ts';
 
 let socket: WebSocket | null = null;
 
@@ -20,6 +22,8 @@ export function stream(current: () => SymbolData | null, paused: () => boolean, 
     const bar = { time: k.t / 1000, open: +k.o, high: +k.h, low: +k.l, close: +k.c, volume: +k.v };
     if (data.five.at(-1)?.time === bar.time) data.five[data.five.length - 1] = bar;
     else data.five.push(bar);
+    followHour(data, data.market);
+    moveQuote(data, bar.close);
     updated(data);
   };
 }
