@@ -164,5 +164,13 @@ figures quoted in README are from before the quote-time fix, which does not chan
 - [x] Request timeouts, one retry, offline message, `/api/health`
 - [x] Short hints in the app, new Learn articles, light-theme pictures in the README
 - [x] Phone: rotation keeps the chart, higher chart, no sideways scroll (checked at 375 px in a browser, not on a real phone)
-- [ ] Put it on Render and open it from a phone
+- [x] Put it on Render: it starts and asks for the access key (2 Jan 2027)
+- [ ] Open it from a phone with the key
 - [ ] Still not built: brush, chart patterns, compare symbols, news of its own, alerts while the app is closed
+
+## Round 17 (2 Jan 2027): cleaner code, and the plan from here
+- [x] `main.ts` split by job: `app/load-symbol.ts`, `app/redraw.ts`, `app/header.ts`, `ui/navigation.ts`, `ui/notice.ts`. No visible change.
+- [ ] Start practising on market days (needs user): run the app so the long test records, and make paper trades
+- [ ] Phone check on a real Android phone (needs user)
+- [ ] Fyers prices on this PC: check how current they are
+- [ ] New features, one at a time: company results day warnings, results by rule in the journal, chart patterns

@@ -41,12 +41,13 @@ never reach the browser. **Why is the engine in `shared/`?** One implementation 
 |---|---|
 | `shared/` | Pure logic, no browser or server APIs: types, `markets.ts`, `holidays.ts`, `time.ts` (every shown time, and whether a market is open), `stats.ts` (key figures and the day's move), resampling, indicators, `draw.ts` (drawing geometry), `bias.ts` (4h and 1h direction), `smc.ts` and `reversal.ts` (15m entries), `explain.ts`, `signal.ts` (the one engine every page uses), backtest, freshness, paper journal, `risk.ts`, `proof.ts` (long-test gates), AI contract (`coach.ts`, `knowledge.ts`, `summary.ts`, `prompt.ts`) |
 | `server/` | `app.ts` (routing, security, gzip), `providers.ts` (data and cache), `brokers.ts`, `binance.ts`, `ai.ts`, `claude-cli.ts`, `recorder.ts` (long test, off on public hosts), `index.ts` (start-up, HTTPS) |
-| `web/` | `src/main.ts` (start-up, pages, loading), `styles.css`, `public/sw.js`, and the folders below |
+| `web/` | `src/main.ts` (start-up: connects the parts and keeps prices fresh), `styles.css`, `public/sw.js`, and the folders below |
+| `web/src/app/` | `load-symbol.ts` (fetch, refresh, search), `redraw.ts` (draws what depends on the open symbol or a setting), `header.ts` (top bar, menus, access key) |
 | `web/src/chart/` | `price-chart.ts` (series and indicators), `chart-area.ts` (layout, ranges, replay), `drawing-tools.ts` (clicks and hints), `drawing-layer.ts` (paints and hit-tests shapes), `trade-marks.ts` (SMC zones, trade boxes), `tradingview.ts` |
 | `web/src/pages/` | `markets.ts`, `practice.ts`, `past-test.ts`, `long-test.ts` |
 | `web/src/panels/` | `signal.ts`, `stock-list.ts`, `planner.ts`, `smc.ts`, `ai-help.ts`, `signal-strip.ts`, `timeframe-streams.ts`, `trade-list.ts`, `rule-options.ts` |
 | `web/src/data/` | `api.ts` (every call to the server), `state.ts` (saved choices), `live-prices.ts`, `coin-stream.ts`, `alerts.ts` |
-| `web/src/ui/` | `dom.ts`, `format.ts`, `clock.ts`, `market-status.ts`, `quote.ts`, `search.ts`, `display.ts`, `activity.ts`, `toast.ts`, `clipboard.ts` |
+| `web/src/ui/` | `navigation.ts` (pages, tabs, addresses), `notice.ts`, `dom.ts`, `format.ts`, `clock.ts`, `market-status.ts`, `quote.ts`, `search.ts`, `display.ts`, `activity.ts`, `toast.ts`, `clipboard.ts` |
 | `test/` | Node's built-in test runner |
 
 ## Data flow: loading a symbol
@@ -148,9 +149,9 @@ erDiagram
 - **Transfer:** replies are gzipped; hashed assets are cached for a year.
 - **Coins:** Binance first, Yahoo if that fails. The newest candle moves over a WebSocket; the verdict updates on the 60 s refresh.
 - **Failure:** provider errors become a message on screen; the old symbol's levels are cleared when you switch.
-- **Pages:** `setView()` in `web/src/main.ts` is the only way a page, side tab or phone screen opens. It writes the address (`#/practice`), so Back and bookmarks work.
+- **Pages:** `setView()` in `web/src/ui/navigation.ts` is the only way a page, side tab or phone screen opens. It writes the address (`#/practice`), so Back and bookmarks work. What a view draws as it opens is in `web/src/app/redraw.ts`.
 - **Activity:** `web/src/ui/activity.ts` holds the live light and the list of what happened. Anything worth telling calls `note()`; every toast does so by itself.
-- **Glass bars:** the top bar and phone dock lie over the pages. `watchBars()` measures them into `--bar` and `--foot`, which pad everything that scrolls beneath.
+- **Glass bars:** the top bar and phone dock lie over the pages. `watchBars()` (in `navigation.ts`) measures them into `--bar` and `--foot`, which pad everything that scrolls beneath.
 - **Speed:** coin pages are fetched together and finished pages kept in memory; the page reuses candles it fetched in the last minute when a stock is opened, then refreshes; the stock list loads a few at a time.
 - **Times:** UTC internally; `web/src/ui/clock.ts` shifts what is shown to this device's time (default) or the exchange's. Sessions, signals and day/week candles always use the exchange's. `shared/time.ts` writes each time with its day (Today, Yesterday or the date, with the year once it is not this year's).
 - **Header and list prices:** the provider's own last or closing price against the previous daily close (coins: Binance's 24-hour change), never a guess from candles.

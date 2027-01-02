@@ -35,8 +35,10 @@ function tick() {
   const ago = Math.round((Date.now() - updated) / 1000);
   $('live').dataset.mood = mood;
   $('live-word').textContent = WORDS[mood];
-  $('live-ago').textContent = !updated ? '' : ago < 3 ? 'now' : ago < 90 ? `${ago}s ago` : `${Math.round(ago / 60)}m ago`;
-  $('live').title = updated ? `Prices checked at ${clock(new Date(updated))}. Press to see what happened.` : 'Getting prices';
+  // Says what happened then, so it is not read as the age of the price. Old prices were tried since, so "updated".
+  const verb = mood === 'old' ? 'updated' : 'checked';
+  $('live-ago').textContent = !updated ? '' : ago < 3 ? `${verb} now` : ago < 90 ? `${verb} ${ago}s ago` : `${verb} ${Math.round(ago / 60)}m ago`;
+  $('live').title = updated ? `Prices last updated at ${clock(new Date(updated))}. Press to see what happened.` : 'Getting prices';
 }
 
 function draw() {
